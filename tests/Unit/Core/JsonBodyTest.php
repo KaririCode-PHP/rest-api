@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\RestApi\Tests\Unit\Core;
+
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\Http\Core\Message\Stream;
+use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Exception\RequestRejectedException;
+use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\ValueObject\MediaType;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ServerRequestInterface;
+
+#[CoversClass(JsonBody::class)]
+#[CoversClass(RequestRejectedException::class)]
+#[CoversClass(RestConfigurationException::class)]
+#[UsesClass(MediaType::class)]
+final class JsonBodyTest extends TestCase
+{
+    /** @param array<string, string> $headers */
+    private static function request(string $content, array $headers = ['Content-Type' => 'application/json']): ServerRequestInterface
+    {
+        return (new ServerRequest('POST', '/orders', $headers))->withBody(Stream::fromString($content));
+    }
+
+    #[Test]
+    public function anObjectOrAnArrayIsRead(): void
+    {
+        $body = new JsonBody();
+
+        self::assertSame(['customer' => 3, 'lines' => [['sku' => 'A1', 'qty' => 2]], 'note' => 'ação'], $body->read(self::request('{"customer":3,"lines":[{"sku":"A1","qty":2}],"note":"a\u00e7\u00e3o"}')));
+        self::assertSame([1, 2], $body->read(self::request(' [1, 2] ')));
+        self::assertSame([], $body->read(self::request('{}')));
+        self::assertSame(['n' => '123456789012345678901234567890'], $body->read(self::request('{"n":123456789012345678901234567890}')));
+        self::assertSame([1_048_576, 64, ['application/json'], true], [$body->maxBytes, $body->maxDepth, $body->mediaTypes, $body->structuredSuffix]);
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function acceptedTypes(): iterable
+    {
+        yield 'json' => [['Content-Type' => 'application/json']];
+        yield 'json in UTF-8, any case' => [['Content-Type' => 'Application/JSON; charset=UTF-8']];
+        yield 'a structured suffix' => [['Content-Type' => 'application/merge-patch+json']];
+        yield 'an identity coding' => [['Content-Type' => 'application/json', 'Content-Encoding' => 'identity']];
+        yield 'an identity coding in capitals' => [['Content-Type' => 'application/json', 'Content-Encoding' => 'IDENTITY']];
+    }
+
+    /** @param array<string, string> $headers */
+    #[Test]
+    #[DataProvider('acceptedTypes')]
+    public function theAcceptedMediaTypesAreRead(array $headers): void
+    {
+        self::assertSame(['a' => 1], (new JsonBody())->read(self::request('{"a":1}', $headers)));
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function refusedTypes(): iterable
+    {
+        yield 'no Content-Type' => [[]];
+        yield 'text' => [['Content-Type' => 'text/plain']];
+        yield 'another charset' => [['Content-Type' => 'application/json; charset=latin1']];
+        yield 'a +json type outside application' => [['Content-Type' => 'text/x+json']];
+        yield 'a Content-Type that does not parse' => [['Content-Type' => 'json']];
+        yield 'json+ is not a suffix' => [['Content-Type' => 'application/json+xml']];
+    }
+
+    /** @param array<string, string> $headers */
+    #[Test]
+    #[DataProvider('refusedTypes')]
+    public function anotherMediaTypeIs415WithTheAcceptedOnes(array $headers): void
+    {
+        try {
+            (new JsonBody())->read(self::request('{"a":1}', $headers));
+            self::fail('a RequestRejectedException was expected');
+        } catch (RequestRejectedException $error) {
+            self::assertSame(415, $error->status->code());
+            self::assertSame(['Accept' => 'application/json'], $error->headers);
+            self::assertSame('[REST_4501] The request content must be application/json, in UTF-8.', $error->getMessage());
+        }
+    }
+
+    #[Test]
+    public function withoutTheSuffixOnlyTheNamedTypesAreRead(): void
+    {
+        $body = new JsonBody(mediaTypes: ['application/json', 'application/vnd.api+json'], structuredSuffix: false);
+
+        self::assertSame(['a' => 1], $body->read(self::request('{"a":1}', ['Content-Type' => 'application/vnd.api+json'])));
+        $this->expectExceptionObject(RequestRejectedException::unsupportedMediaType(['application/json', 'application/vnd.api+json']));
+
+        $body->read(self::request('{"a":1}', ['Content-Type' => 'application/merge-patch+json']));
+    }
+
+    #[Test]
+    public function aContentCodingIs415WithAcceptEncoding(): void
+    {
+        try {
+            (new JsonBody())->read(self::request('{"a":1}', ['Content-Type' => 'application/json', 'Content-Encoding' => 'gzip']));
+            self::fail('a RequestRejectedException was expected');
+        } catch (RequestRejectedException $error) {
+            self::assertSame([415, ['Accept-Encoding' => 'identity'], 4505], [$error->status->code(), $error->headers, $error->errorCode->value]);
+        }
+    }
+
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function tooLarge(): iterable
+    {
+        yield 'the content' => [str_repeat(' ', 31) . '{}', ['Content-Type' => 'application/json']];
+        yield 'the declared length' => ['{}', ['Content-Type' => 'application/json', 'Content-Length' => '33']];
+        yield 'a declared length of twenty digits' => ['{}', ['Content-Type' => 'application/json', 'Content-Length' => '99999999999999999999']];
+    }
+
+    /** @param array<string, string> $headers */
+    #[Test]
+    #[DataProvider('tooLarge')]
+    public function contentBeyondTheLimitIs413(string $content, array $headers): void
+    {
+        $this->expectExceptionObject(RequestRejectedException::contentTooLarge(32));
+
+        (new JsonBody(maxBytes: 32))->read(self::request($content, $headers));
+    }
+
+    #[Test]
+    public function contentAtTheLimitIsReadAcrossChunks(): void
+    {
+        $content = '{"a":"' . str_repeat('x', 20_000) . '"}';
+        $body = new JsonBody(maxBytes: strlen($content));
+        $request = self::request($content, ['Content-Type' => 'application/json', 'Content-Length' => (string) strlen($content), 'Content-Encoding' => '']);
+        $request->getBody()->read(5);
+
+        self::assertSame(['a' => str_repeat('x', 20_000)], $body->read($request));
+        self::assertSame(['a' => str_repeat('x', 20_000)], $body->read($request), 'the stream is read from the start again');
+        self::assertSame([], (new JsonBody(maxBytes: 2))->read(self::request('{}', ['Content-Type' => 'application/json', 'Content-Length' => '0002'])));
+    }
+
+    #[Test]
+    public function contentOneByteBeyondAChunkIs413(): void
+    {
+        $this->expectExceptionObject(RequestRejectedException::contentTooLarge(8192));
+
+        (new JsonBody(maxBytes: 8192))->read(self::request('[' . str_repeat(' ', 8191) . ']'));
+    }
+
+    #[Test]
+    public function aDeclaredLengthBeyondTheIntegersCountsAsTheLargestOne(): void
+    {
+        $request = self::request('{}', ['Content-Type' => 'application/json', 'Content-Length' => '99999999999999999999']);
+
+        self::assertSame([], (new JsonBody(maxBytes: PHP_INT_MAX))->read($request));
+    }
+
+    #[Test]
+    public function theLeastLimitsAreOneByteAndOneLevel(): void
+    {
+        $body = new JsonBody(maxBytes: 1, maxDepth: 1);
+
+        self::assertSame([1, 1], [$body->maxBytes, $body->maxDepth]);
+        self::assertSame([], (new JsonBody(maxBytes: 2, maxDepth: 1))->read(self::request('[]')));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function malformed(): iterable
+    {
+        yield 'empty' => ['', 'is not JSON'];
+        yield 'broken' => ['{"a":', 'is not JSON'];
+        yield 'a scalar' => ['12', 'is not a JSON object or array'];
+        yield 'a string' => ['"a"', 'is not a JSON object or array'];
+        yield 'null' => ['null', 'is not a JSON object or array'];
+        yield 'not UTF-8' => ["{\"a\":\"\xC3(\"}", 'is not JSON'];
+        yield 'too deep' => [str_repeat('[', 4) . str_repeat(']', 4), 'nests arrays and objects deeper than 3 levels'];
+    }
+
+    #[Test]
+    #[DataProvider('malformed')]
+    public function contentThatIsNotAJsonObjectOrArrayIs400(string $content, string $rule): void
+    {
+        $this->expectExceptionObject(RequestRejectedException::malformedContent($rule));
+
+        (new JsonBody(maxDepth: 3))->read(self::request($content));
+    }
+
+    #[Test]
+    public function theDepthLimitCountsTheRoot(): void
+    {
+        self::assertSame([[[1]]], (new JsonBody(maxDepth: 3))->read(self::request('[[[1]]]')));
+        self::assertSame([1], (new JsonBody(maxDepth: 1))->read(self::request('[1]')));
+        self::assertNotEmpty((new JsonBody(maxDepth: 512))->read(self::request(str_repeat('[', 512) . str_repeat(']', 512))));
+    }
+
+    /** @return iterable<string, array{int, int, array<array-key, mixed>, string, string}> */
+    public static function badSettings(): iterable
+    {
+        $limits = 'has a maxBytes of 1 or more and a maxDepth from 1 to 512';
+
+        yield 'no bytes' => [0, 64, ['application/json'], 'JSON body', $limits];
+        yield 'no depth' => [1024, 0, ['application/json'], 'JSON body', $limits];
+        yield 'too deep' => [1024, 513, ['application/json'], 'JSON body', $limits];
+        yield 'no media type' => [1024, 64, [], 'mediaTypes', 'is a list of media types, at least one'];
+        yield 'a map of media types' => [1024, 64, ['json' => 'application/json'], 'mediaTypes', 'is a list of media types, at least one'];
+        yield 'a media type that does not parse' => [1024, 64, ['json'], 'mediaTypes', 'is a list of media types, such as "application/json"'];
+        yield 'something else' => [1024, 64, [7], 'mediaTypes', 'is a list of media types, such as "application/json"'];
+    }
+
+    /** @param array<array-key, mixed> $mediaTypes */
+    #[Test]
+    #[DataProvider('badSettings')]
+    public function settingsOutOfRangeAreRefused(int $maxBytes, int $maxDepth, array $mediaTypes, string $setting, string $rule): void
+    {
+        $this->expectExceptionObject(RestConfigurationException::invalidSetting($setting, $rule));
+
+        // @phpstan-ignore argument.type (the run-time check is the point)
+        new JsonBody($maxBytes, $maxDepth, $mediaTypes);
+    }
+}

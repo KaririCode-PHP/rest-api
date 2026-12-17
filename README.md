@@ -1,0 +1,539 @@
+# KaririCode RestApi
+
+[![CI](https://github.com/KaririCode-PHP/rest-api/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/rest-api/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/kariricode/rest-api)](https://packagist.org/packages/kariricode/rest-api)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+
+The HTTP conventions of a REST API on PHP 8.4: content negotiation, HAL and JSON:API responses with entity tags, conditional requests, JSON request content within limits, and problem details for the statuses they answer.
+
+A REST handler does the same things around its own work every time: it
+chooses the representation the client accepts, marks it with a validator,
+answers 304 to a client that already has it, refuses a change made against
+a version the client no longer holds, and reads the content of the request
+without trusting its size or its type. This package does each of these by
+RFC 9110 as a part the handler calls, on kariricode/http's PSR-7 messages
+and kariricode/hateoas's representations, and answers each mistake with its
+own status, as RFC 9457 problem details.
+
+## Contents
+
+- [Overview](#overview)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Content negotiation](#content-negotiation)
+- [Responses](#responses)
+- [Request content](#request-content)
+- [Conditional requests](#conditional-requests)
+- [Problem details](#problem-details)
+- [Pages](#pages)
+- [Service provider](#service-provider)
+- [Limits](#limits)
+- [Architecture](#architecture)
+- [Ecosystem](#ecosystem)
+- [Errors](#errors)
+- [Conformance](#conformance)
+- [Compatibility](#compatibility)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+## Overview
+
+- **Parts a handler calls.** `Responder`, `JsonBody`, `Preconditions`,
+  `Negotiator` and `RestProblemMiddleware`; no routing, no controllers, no
+  persistence. A handler stays a PSR-15 handler and shows what it does
+  ([ADR-001](docs/adr/ADR-001-the-conventions-as-parts-a-handler-calls.md)).
+- **Content negotiation by RFC 9110.** The most specific range of the
+  Accept header gives each type its weight; a broken header is disregarded,
+  never fatal; nothing acceptable is 406, naming what the resource has
+  ([ADR-002](docs/adr/ADR-002-content-negotiation-by-rfc-9110.md)).
+- **HAL, JSON:API and JSON.** `Responder` writes a kariricode/hateoas
+  `Resource` in the negotiated format, with `Content-Type`, `Vary: Accept`
+  and a strong `ETag` of the content.
+- **Conditional requests.** `Preconditions` evaluates If-Match,
+  If-None-Match, If-Modified-Since and If-Unmodified-Since in the order of
+  RFC 9110 §13.2.2, and can require one for every change (428), so no
+  client overwrites a change it has not seen
+  ([ADR-003](docs/adr/ADR-003-preconditions-and-content-are-read-strictly.md)).
+- **JSON content within limits.** `JsonBody` checks the media type, the
+  charset and the coding, counts the bytes it reads whatever
+  Content-Length says, and limits the depth.
+- **One status per mistake.** Every exception carries its code of the
+  REST block, 4500–4599, its HTTP status and the headers that status needs;
+  `RestProblemMiddleware` answers them as problem details
+  ([ADR-005](docs/adr/ADR-005-exceptions-and-the-rest-code-block.md)).
+
+## Requirements
+
+PHP ^8.4 with ext-json; `kariricode/http` ^5.0 (PSR-7, PSR-15, PSR-17),
+`kariricode/hateoas` ^2.0 (the representations), `kariricode/exception`
+^2.1.10 (the family bases and the REST block of codes, which 2.1.10
+registers) and `kariricode/contract` ^2.16 (the service provider)
+([ADR-004](docs/adr/ADR-004-dependencies-and-the-formats.md)).
+
+## Installation
+
+```bash
+composer require kariricode/rest-api
+```
+
+## Usage
+
+A handler returns an order as the client asks for it. The same `Resource`
+is HAL by default, JSON:API for `application/vnd.api+json`, and the HAL
+object for `application/json`; a client that sends back the ETag it holds
+gets 304.
+
+```php
+use KaririCode\Hateoas\Core\Link\Link;
+use KaririCode\Hateoas\Core\Resource\Resource;
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\Responder;
+
+$order = new Resource(['total' => 120.5, 'status' => 'paid'], [new Link('self', '/orders/7')], type: 'orders', id: '7');
+$responder = new Responder();
+
+$response = $responder->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'application/vnd.api+json']), $order);
+
+echo $response->getStatusCode(), ' ', $response->getHeaderLine('Content-Type'), "\n";
+// 200 application/vnd.api+json
+echo $response->getHeaderLine('Vary'), ' ', $response->getHeaderLine('ETag'), "\n";
+// Accept "lyZPMmApTGV9hBVosRcZGtWvno8Larfx5MmkGoP4f5k"
+echo $response->getBody(), "\n";
+// {"jsonapi":{"version":"1.1"},"data":{"type":"orders","id":"7","attributes":{"total":120.5,"status":"paid"},"links":{"self":"/orders/7"}}}
+
+$again = $responder->ok(new ServerRequest('GET', '/orders/7', [
+    'Accept' => 'application/vnd.api+json',
+    'If-None-Match' => $response->getHeaderLine('ETag'),
+]), $order);
+
+echo $again->getStatusCode(), ' ', $again->getHeaderLine('ETag'), "\n";
+// 304 "lyZPMmApTGV9hBVosRcZGtWvno8Larfx5MmkGoP4f5k"
+```
+
+## Content negotiation
+
+`Negotiator` chooses among the media types the server offers, in its order
+of preference. For each type, the most specific range of the Accept header
+that matches it gives its weight, and a weight of 0 is not acceptable; the
+highest weight wins, then the type a more specific range named, then the
+one offered first:
+
+```php
+use KaririCode\RestApi\Core\Negotiator;
+use KaririCode\RestApi\ValueObject\MediaType;
+
+$negotiator = new Negotiator([
+    new MediaType('application', 'hal+json'),
+    new MediaType('application', 'json'),
+    new MediaType('text', 'csv', ['header' => 'present']),
+]);
+
+echo $negotiator->negotiate('application/json;q=0.9, text/*;q=0.5')?->essence, "\n";
+// application/json
+echo $negotiator->negotiate('*/*;q=0.1, text/csv;header=present')?->essence, "\n";
+// text/csv
+var_dump($negotiator->negotiate('image/png'));
+// NULL: nothing offered is acceptable, so the answer is 406
+echo $negotiator->negotiate('text/html;level')?->essence, "\n";
+// application/hal+json: a header out of the grammar is disregarded
+```
+
+An Accept field longer than 8 KiB, with more than 64 members, or with one
+member out of the grammar is disregarded as a whole, as RFC 9110 §12.5.1
+allows: the first offered type is sent. `MediaType::parse()` reads a
+Content-Type field, and returns null for one out of the grammar.
+
+## Responses
+
+`Responder` negotiates among its formats (by default HAL, JSON:API and
+JSON, in that order), renders the resource or collection with
+kariricode/hateoas, and writes `Content-Type`, `Vary: Accept`, a strong
+`ETag` of the content and, when the handler gives the date of the last
+change, `Last-Modified`:
+
+```php
+use KaririCode\Hateoas\Core\Link\Link;
+use KaririCode\Hateoas\Core\Resource\Resource;
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\Responder;
+use KaririCode\RestApi\Enum\Format;
+use KaririCode\RestApi\Exception\RequestRejectedException;
+
+$order = new Resource(['total' => 120.5], [new Link('self', '/orders/7')], type: 'orders', id: '7');
+$responder = new Responder([Format::Hal, Format::Json]);
+
+$response = $responder->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'application/json']), $order, new DateTimeImmutable('2026-12-16 07:00:00-03:00'));
+echo $response->getHeaderLine('Content-Type'), ' | ', $response->getHeaderLine('Last-Modified'), "\n";
+// application/json | Wed, 16 Dec 2026 10:00:00 GMT
+
+$created = $responder->created(new ServerRequest('POST', '/orders'), $order, '/orders/7');
+echo $created->getStatusCode(), ' ', $created->getHeaderLine('Location'), "\n";
+// 201 /orders/7
+
+try {
+    $responder->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'text/html']), $order);
+} catch (RequestRejectedException $e) {
+    echo $e->status->code(), ' ', $e->getMessage(), "\n";
+    // 406 [REST_4500] The resource is available as application/hal+json, application/json; the Accept header allows none of them.
+}
+```
+
+For a GET or a HEAD, `ok()` evaluates the request's preconditions against
+the ETag and the date it writes: a client that holds the representation
+gets 304, and an If-Match that does not hold gets 412. A handler that
+changes a resource checks the preconditions before the change, with
+`Preconditions::assert()`.
+
+## Request content
+
+`JsonBody` reads the content of a request as a JSON object or array:
+
+```php
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\Http\Core\Message\Stream;
+use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Exception\RequestRejectedException;
+
+$body = new JsonBody(maxBytes: 65_536, maxDepth: 8);
+$request = (new ServerRequest('POST', '/orders', ['Content-Type' => 'application/json; charset=UTF-8']))
+    ->withBody(Stream::fromString('{"customer": 3, "lines": [{"sku": "A-1", "quantity": 2}], "ref": 12345678901234567890}'));
+
+$order = $body->read($request);
+var_dump($order['ref']);
+// string(20) "12345678901234567890": beyond PHP's integers, read as a string
+
+try {
+    $body->read($request->withHeader('Content-Type', 'text/plain'));
+} catch (RequestRejectedException $e) {
+    echo $e->status->code(), ' Accept: ', $e->headers['Accept'], "\n";
+    // 415 Accept: application/json
+}
+```
+
+The media type must be one the reader is given (`application/json` by
+default) or, unless `structuredSuffix: false`, any `application/*+json`,
+such as `application/merge-patch+json`; its charset, when given, UTF-8. A
+content coding is refused with 415 and `Accept-Encoding: identity`. A
+declared Content-Length beyond `maxBytes` (1 MiB by default) is refused
+before reading, and so is content that passes it while it is read, whatever
+the header said (413). The content must parse, as an object or an array no
+deeper than `maxDepth` (64 by default), the root counted (400).
+
+## Conditional requests
+
+`Preconditions` evaluates the preconditions of a request against the
+current entity tag and modification date of the resource, in the order RFC
+9110 §13.2.2 sets. With `requireForUnsafe`, a PUT, PATCH or DELETE must
+carry one:
+
+```php
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\Preconditions;
+use KaririCode\RestApi\Enum\Outcome;
+use KaririCode\RestApi\Exception\PreconditionFailedException;
+use KaririCode\RestApi\Exception\RequestRejectedException;
+use KaririCode\RestApi\ValueObject\EntityTag;
+
+$preconditions = new Preconditions(requireForUnsafe: true);
+$current = new EntityTag('v7');
+
+var_dump($preconditions->evaluate(new ServerRequest('PUT', '/orders/7', ['If-Match' => '"v7"']), $current) === Outcome::Proceed);
+// bool(true)
+
+try {
+    $preconditions->assert(new ServerRequest('PUT', '/orders/7', ['If-Match' => '"v6"']), $current);
+} catch (PreconditionFailedException $e) {
+    echo $e->status->code(), "\n";
+    // 412: the order changed since the client read it
+}
+
+try {
+    $preconditions->assert(new ServerRequest('DELETE', '/orders/7'), $current);
+} catch (RequestRejectedException $e) {
+    echo $e->status->code(), "\n";
+    // 428: the client must say which version it deletes
+}
+```
+
+`EntityTag::ofContent()` gives the strong tag of some bytes, the SHA-256 of
+them in base64url; a version number makes a tag too, as above. If-Match
+compares strongly, If-None-Match weakly. Dates are read in the three
+formats of RFC 9110 and compared to the second; one that does not parse is
+ignored, as the RFC asks. A malformed If-Match or If-None-Match is refused
+with 400 rather than guessed at, since a wrong reading could let a change
+through.
+
+## Problem details
+
+`RestProblemMiddleware` answers the client errors of the package as RFC
+9457 problem details, with their exact status and the header fields that
+status needs, in the shape kariricode/http's `ProblemDetailsMiddleware`
+writes. Pipe it inside that middleware, which answers every other failure:
+
+```php
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+
+$createOrder = new class implements RequestHandlerInterface {
+    public function handle(ServerRequestInterface $request): ResponseInterface
+    {
+        $order = (new JsonBody())->read($request);
+
+        throw new LogicException('not reached: the content is XML');
+    }
+};
+
+$response = (new RestProblemMiddleware())->process(new ServerRequest('POST', '/orders', ['Content-Type' => 'application/xml']), $createOrder);
+
+echo $response->getStatusCode(), ' ', $response->getHeaderLine('Content-Type'), "\n";
+// 415 application/problem+json
+echo $response->getBody(), "\n";
+// {"type":"about:blank","title":"Unsupported Media Type","status":415,"detail":"The request content must be application/json, in UTF-8.","code":"REST_4501"}
+```
+
+`detail` and `code` are what kariricode/exception's `Failure` gives the
+exception: a 412 shows the text of the Conflict family, never its own.
+
+## Pages
+
+`RequestPageLinks` writes `self`, `first`, `prev`, `next` and `last` for a
+page on the path of the request, keeping its query, such as the filters
+kariricode/query-filter reads:
+
+```php
+use KaririCode\Hateoas\Core\Pagination\Page;
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Integration\Http\RequestPageLinks;
+
+$request = (new ServerRequest('GET', '/orders?filter[status]=paid&page[number]=2'))
+    ->withQueryParams(['filter' => ['status' => 'paid'], 'page' => ['number' => '2']]);
+
+foreach ((new RequestPageLinks())->links($request, new Page(number: 2, size: 20, total: 45)) as $link) {
+    echo $link->rel, ' ', rawurldecode($link->href), "\n";
+}
+// self /orders?filter[status]=paid&page[number]=2&page[size]=20
+// first /orders?filter[status]=paid&page[number]=1&page[size]=20
+// prev /orders?filter[status]=paid&page[number]=1&page[size]=20
+// next /orders?filter[status]=paid&page[number]=3&page[size]=20
+// last /orders?filter[status]=paid&page[number]=3&page[size]=20
+```
+
+The links go into a kariricode/hateoas `ResourceCollection`, which
+`Responder` writes like a resource.
+
+## Service provider
+
+`RestApiServiceProvider` binds one setup of the parts into a container of
+kariricode/contract, so every handler asks for the same formats, limits and
+rules:
+
+```php
+// illustrative: $container is the application's BindableContainer
+use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Core\Preconditions;
+use KaririCode\RestApi\Provider\RestApiServiceProvider;
+
+$container->register(new RestApiServiceProvider(
+    jsonBody: new JsonBody(maxBytes: 65_536),
+    preconditions: new Preconditions(requireForUnsafe: true),
+));
+```
+
+It binds `Responder`, `JsonBody`, `Preconditions`, `RestProblemMiddleware`
+and `RequestPageLinks` as instances.
+
+## Limits
+
+- `Responder::ok()` renders the representation to hash it, so a 304 costs
+  the rendering; a handler that knows the version of a resource cheaply
+  evaluates `Preconditions` with that tag first.
+- The formats are those of kariricode/hateoas: HAL, JSON:API and JSON.
+- Compressed request content is refused; a client sends it plain.
+- `Responder` writes strong ETags only.
+- Page links are offset pages, by number and size.
+
+[SPEC-001 §9](docs/spec/SPEC-001-rest-api.md#9-known-limits) lists them
+with their reasons.
+
+## Architecture
+
+| Path | Files | Role |
+|---|---|---|
+| `src/Core` | 6 | `Negotiator`, `Responder`, `JsonBody`, `Preconditions`, and the readers `AcceptHeader` and `HttpDate` (`@internal`) |
+| `src/ValueObject` | 4 | `MediaType`, `EntityTag`, and `MediaRange` and `EntityTags` (`@internal`) |
+| `src/Enum` | 2 | `Format`, `Outcome` |
+| `src/Exception` | 5 | `RestCode`, `RestException` and three exceptions |
+| `src/Integration/Http` | 2 | `RestProblemMiddleware`, `RequestPageLinks` |
+| `src/Provider` | 1 | `RestApiServiceProvider` |
+| `tests` | 14 | Unit, Conformance |
+
+Details: [docs/README.md](docs/README.md). Quality gates and measured
+results: [QD-V460](docs/quality/QD-V460-COMPLIANCE.md). Working on the
+package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
+[SECURITY.md](SECURITY.md).
+
+## Ecosystem
+
+```text
+request ─▶ RestProblemMiddleware ─▶ handler ─┬─ JsonBody ─▶ array
+  (kariricode/http PSR-7, PSR-15)            ├─ Preconditions ─▶ 412 / 428
+                                             └─ Responder(Resource) ─▶ 200 / 201 / 304 / 406
+                                                  ├─ Negotiator(Accept) ─▶ Format
+                                                  └─ kariricode/hateoas ─▶ HAL, JSON:API, JSON
+kariricode/exception ^2.1.10   family bases · Failure · REST 4500–4599
+```
+
+kariricode/http carries the messages and answers other failures with its
+`ProblemDetailsMiddleware`; kariricode/hateoas holds the representations;
+kariricode/router routes to the handlers, and kariricode/validator checks
+the decoded content against the business rules.
+
+## Errors
+
+Codes come from block 4500–4599, which `CODE-BLOCKS.md` of
+`kariricode/exception` registers for kariricode/rest-api under the prefix
+REST. `$e->errorCode` is the `RestCode` case and `getCode()` its integer;
+`$e->status` is the HTTP status that answers it and `$e->headers` the
+fields it needs. Messages start with `[REST_45xx]`, name the rule and the
+server's own values, and never repeat what the client sent (Specification
+E-047). Every exception implements `RestException` and extends the
+kariricode/exception base of its family
+([ADR-005](docs/adr/ADR-005-exceptions-and-the-rest-code-block.md)).
+
+| Code | `RestCode` case | Exception (family) | Status | Meaning |
+|---|---|---|---|---|
+| REST_4500 | `NotAcceptable` | `RequestRejectedException` (Protocol) | 406 | no format the resource has is acceptable |
+| REST_4501 | `UnsupportedMediaType` | `RequestRejectedException` (Protocol) | 415, with `Accept` | content of another media type or charset |
+| REST_4502 | `ContentTooLarge` | `RequestRejectedException` (Protocol) | 413 | content beyond `maxBytes` |
+| REST_4503 | `MalformedContent` | `RequestRejectedException` (Protocol) | 400 | content that is not a JSON object or array within `maxDepth` |
+| REST_4504 | `PreconditionRequired` | `RequestRejectedException` (Protocol) | 428 | a change without the precondition the API requires |
+| REST_4505 | `UnsupportedContentCoding` | `RequestRejectedException` (Protocol) | 415, with `Accept-Encoding` | encoded content |
+| REST_4506 | `MalformedPrecondition` | `RequestRejectedException` (Protocol) | 400 | an If-Match or If-None-Match out of the grammar |
+| REST_4520 | `PreconditionFailed` | `PreconditionFailedException` (Conflict) | 412 | a precondition that does not hold |
+| REST_4570 | `InvalidSetting` | `RestConfigurationException` (Configuration) | 500 | a setting of the package out of its rules |
+
+```php
+use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Exception\RestCode;
+use KaririCode\RestApi\Exception\RestConfigurationException;
+
+try {
+    new JsonBody(maxBytes: 0);
+} catch (RestConfigurationException $e) {
+    var_dump($e->errorCode === RestCode::InvalidSetting);   // bool(true)
+    echo $e->getMessage(), "\n";   // [REST_4570] The setting "JSON body" has a maxBytes of 1 or more and a maxDepth from 1 to 512.
+}
+```
+
+## Conformance
+
+This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and
+ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record,
+measured on the CI run of the revision, is
+[QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md).
+
+| Standard | Declared in `composer.json` |
+|---|---|
+| KaririCode Specification | 4.6.0 |
+| ARFA | 1.3, level 1 |
+| OWASP ASVS | 5.0, level 1 |
+| Error codes | REST 4500–4599 |
+
+The documents it follows, and their editions: RFC 9110 (HTTP Semantics),
+RFC 6585 (428), RFC 9457 (problem details), RFC 8259 (JSON) and RFC 6839
+(`+json`) ([SPEC-001 §1](docs/spec/SPEC-001-rest-api.md#1-scope)). The
+ASVS 5.0 requirements the package touches, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map).
+
+## Compatibility
+
+The 16 `@api` types are covered: within 1.x, a release does not remove or
+rename a type, a public method, a public property, a constant or an enum
+case, and does not change a signature in a way that breaks a caller
+(KaririCode Specification 4.6 §32.3). The promise also covers the codes of
+`RestCode`, the statuses and header fields of each exception, and the
+choices of the negotiation. Message texts are not part of it;
+`Core\AcceptHeader`, `Core\HttpDate`, `ValueObject\MediaRange` and
+`ValueObject\EntityTags` are `@internal`.
+
+## Development
+
+The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
+(`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
+and they run the configs committed at the root; `require-dev` is empty.
+Install kcode 1.8.0 once, on PHP 8.4, then:
+
+```bash
+composer install    # the runtime, from composer.lock
+kcode init          # the toolchain pinned in devkit.php, into .kcode/
+composer check      # every gate CI runs, in order
+composer security   # validate, audit of both locks, secret scan
+composer sbom       # CycloneDX 1.5 to sbom.cdx.json
+```
+
+| Composer script | Runs | Checks |
+|---|---|---|
+| `cs-check`, `cs-fix` | `kcode cs:fix --check`, `kcode cs:fix` | PER Coding Style 3.0 |
+| `phpstan` | `kcode run phpstan analyse` | PHPStan at level max, no baseline |
+| `psalm` | `kcode run psalm` | Psalm at error level 1, no baseline |
+| `complexity` | `kcode complexity` | the budgets of Spec §13 |
+| `perf-audit` | `kcode perf:audit` | the loops of Spec §13.3 |
+| `test`, `test-unit`, `test-conformance` | `kcode test` | every suite, or one |
+| `mutation` | `kcode run infection` | MSI and covered MSI of at least 80%, over the unit suite |
+| `check` | the scripts above, in CI order | every gate |
+| `security` | `composer audit` of both locks, `kcode secret:scan` | advisories and secrets |
+| `sbom` | `kcode sbom` | a CycloneDX 1.5 SBOM |
+| `assure` | `kcode assure` | the gates of `check` and the dependency audit, as one decision |
+
+`kcode spec:check` checks `composer.json` and the root configs against the
+Specification, `kcode docs:examples:run` runs the PHP examples of this
+README, and `kcode docs:verify`, `docs:lint` and `docs:references` check the
+documentation, its links and their anchors.
+
+## Documentation
+
+- [SPEC-001: kariricode/rest-api 1.0.0](docs/spec/SPEC-001-rest-api.md)
+- [Architecture decision records](docs/adr) (5)
+- [QD-V460-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V460-COMPLIANCE.md)
+- [KaririCode\RestApi — Documentation](docs/README.md)
+
+## Security
+
+The package reads what a client controls in full: the Accept, If-Match and
+date fields, the Content-Type, and the content. Each field is read by its
+grammar within a size limit; content is counted as it is read and decoded
+within a depth limit; a malformed precondition is refused rather than
+guessed at; and messages never repeat what the client sent. Responses
+carry a Content-Type that matches what they hold (ASVS 5.0 V4.1.1), and
+JSON is built with `json_encode()`, never by hand (V1.2.3). See
+[SECURITY.md](SECURITY.md) for the threat model.
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/rest-api/issues); pull
+requests must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](https://github.com/KaririCode-PHP/devkit/blob/main/LICENSE) © Walmir Silva / KaririCode Framework
