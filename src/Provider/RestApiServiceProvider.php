@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\RestApi\Provider;
+
+use KaririCode\Contract\DI\BindableContainer;
+use KaririCode\Contract\DI\ServiceProvider;
+use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Core\Preconditions;
+use KaririCode\RestApi\Core\Responder;
+use KaririCode\RestApi\Integration\Http\RequestPageLinks;
+use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
+use Override;
+
+// ── Provider: RestApiServiceProvider ─────────────────────────────────
+// Registers the parts of the package in a KaririCode container.
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Binds the responder, the JSON reader, the preconditions, the page links
+ * and the problem middleware as the instances it is given, so a handler
+ * asks the container for them and every handler shares one setup: the
+ * formats an API offers, the size of content it takes, whether a change
+ * must be conditional.
+ *
+ * Preconditions: none.
+ *
+ * Thread-safety: immutable; it binds the same instances on every call.
+ *
+ * Side effects: `register()` writes the bindings into the container.
+ *
+ * Example:
+ *
+ *     $container->register(new RestApiServiceProvider(
+ *         jsonBody: new JsonBody(maxBytes: 65_536),
+ *         preconditions: new Preconditions(requireForUnsafe: true),
+ *     ));
+ *
+ * References: kariricode/contract `DI\ServiceProvider`; Specification
+ * §31; ADR-004.
+ *
+ * @api
+ */
+final readonly class RestApiServiceProvider implements ServiceProvider
+{
+    public function __construct(
+        private Responder $responder = new Responder(),
+        private JsonBody $jsonBody = new JsonBody(),
+        private Preconditions $preconditions = new Preconditions(),
+        private RestProblemMiddleware $problems = new RestProblemMiddleware(),
+    ) {}
+
+    #[Override]
+    public function register(BindableContainer $container): void
+    {
+        $container->instance(Responder::class, $this->responder);
+        $container->instance(JsonBody::class, $this->jsonBody);
+        $container->instance(Preconditions::class, $this->preconditions);
+        $container->instance(RestProblemMiddleware::class, $this->problems);
+        $container->instance(RequestPageLinks::class, new RequestPageLinks());
+    }
+
+    #[Override]
+    public function boot(): void {}
+}
