@@ -1,7 +1,8 @@
-# SPEC-001 — kariricode/rest-api 2.0.0
+# SPEC-001 — kariricode/rest-api 2.1.0
 
 **Status:** Accepted
-**Date:** 2026-12-18 (first written 2026-12-17)
+**Date:** 2026-12-18 (first written 2026-12-17; 2.1.0 adds §5.1 and the
+rules of ADR-008 to ADR-011)
 **Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
@@ -22,7 +23,11 @@ as problem details. It follows these editions:
 | RFC 9457, Problem Details for HTTP APIs | July 2023 | the error document |
 | RFC 8259, JSON | December 2017 | request content |
 | RFC 6839 | January 2013 | the `+json` structured syntax suffix |
-| draft-kelly-json-hal-11; JSON:API | October 2023; 1.1 | the formats, written by kariricode/hateoas |
+| draft-kelly-json-hal-11; JSON:API | October 2023; 1.1 | the formats, written by kariricode/hateoas; JSON:API's `ext` and `profile` |
+| RFC 9111, HTTP Caching | June 2022 | the cache policy |
+| RFC 5789; RFC 7396; RFC 6902; RFC 6901 | March 2010; October 2014; April 2013; April 2013 | PATCH, JSON Merge Patch, JSON Patch, JSON Pointer |
+| RFC 9745; RFC 8594 | March 2025; May 2019 | Deprecation, Sunset |
+| RFC 9727; RFC 9264; RFC 8631 | June 2025; July 2022; July 2019 | the API catalog, linksets, service-desc and its relations |
 
 The package does not route, persist, authorize, validate business rules or
 send responses: a handler calls its parts and returns the response they
@@ -208,8 +213,8 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   `PageLinks` on the request's path, `/` when empty, keeping its query
   (RequestPageLinksTest).
 - `RestApiServiceProvider` MUST bind the responder, the JSON reader, the
-  preconditions and the problem middleware it is given, and a
-  `RequestPageLinks`, as instances (RestApiServiceProviderTest).
+  preconditions, the problem middleware and the patch reader it is given,
+  and a `RequestPageLinks`, as instances (RestApiServiceProviderTest).
 - `DeprecationMiddleware` MUST write `Deprecation: @<seconds>` on the
   response the handler returns, `Sunset` as an IMF-fixdate when given, and
   add a Link with `rel="deprecation"` to the policy when given, after the

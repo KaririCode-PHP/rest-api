@@ -7,6 +7,7 @@ namespace KaririCode\RestApi\Provider;
 use KaririCode\Contract\DI\BindableContainer;
 use KaririCode\Contract\DI\ServiceProvider;
 use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Core\PatchBody;
 use KaririCode\RestApi\Core\Preconditions;
 use KaririCode\RestApi\Core\Responder;
 use KaririCode\RestApi\Integration\Http\RequestPageLinks;
@@ -18,11 +19,12 @@ use Override;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Binds the responder, the JSON reader, the preconditions, the page links
- * and the problem middleware as the instances it is given, so a handler
- * asks the container for them and every handler shares one setup: the
- * formats an API offers, the size of content it takes, whether a change
- * must be conditional.
+ * Binds the responder, the JSON reader, the patch reader, the
+ * preconditions, the page links and the problem middleware as the
+ * instances it is given, so a handler asks the container for them and
+ * every handler shares one setup: the formats an API offers, the size of
+ * content and the patch formats it takes, whether a change must be
+ * conditional.
  *
  * Preconditions: none.
  *
@@ -38,7 +40,7 @@ use Override;
  *     ));
  *
  * References: kariricode/contract `DI\ServiceProvider`; Specification
- * §31; ADR-004.
+ * §31; ADR-004; ADR-010.
  *
  * @api
  */
@@ -49,6 +51,7 @@ final readonly class RestApiServiceProvider implements ServiceProvider
         private JsonBody $jsonBody = new JsonBody(),
         private Preconditions $preconditions = new Preconditions(),
         private RestProblemMiddleware $problems = new RestProblemMiddleware(),
+        private PatchBody $patchBody = new PatchBody(),
     ) {}
 
     #[Override]
@@ -58,6 +61,7 @@ final readonly class RestApiServiceProvider implements ServiceProvider
         $container->instance(JsonBody::class, $this->jsonBody);
         $container->instance(Preconditions::class, $this->preconditions);
         $container->instance(RestProblemMiddleware::class, $this->problems);
+        $container->instance(PatchBody::class, $this->patchBody);
         $container->instance(RequestPageLinks::class, new RequestPageLinks());
     }
 

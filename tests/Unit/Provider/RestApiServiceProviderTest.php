@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Tests\Unit\Provider;
 
 use KaririCode\Contract\DI\BindableContainer;
+use KaririCode\RestApi\Core\Content;
 use KaririCode\RestApi\Core\JsonBody;
 use KaririCode\RestApi\Core\Negotiator;
+use KaririCode\RestApi\Core\PatchBody;
 use KaririCode\RestApi\Core\Preconditions;
 use KaririCode\RestApi\Core\Responder;
 use KaririCode\RestApi\Enum\Format;
+use KaririCode\RestApi\Enum\PatchFormat;
 use KaririCode\RestApi\Integration\Http\RequestPageLinks;
 use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
 use KaririCode\RestApi\Provider\RestApiServiceProvider;
@@ -28,6 +31,8 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Format::class)]
 #[UsesClass(MediaType::class)]
 #[UsesClass(Negotiator::class)]
+#[UsesClass(PatchBody::class)]
+#[UsesClass(Content::class)]
 final class RestApiServiceProviderTest extends TestCase
 {
     #[Test]
@@ -62,7 +67,8 @@ final class RestApiServiceProviderTest extends TestCase
         $jsonBody = new JsonBody(maxBytes: 1024);
         $preconditions = new Preconditions(requireForUnsafe: true);
         $problems = new RestProblemMiddleware();
-        $provider = new RestApiServiceProvider($responder, $jsonBody, $preconditions, $problems);
+        $patchBody = new PatchBody([PatchFormat::Json]);
+        $provider = new RestApiServiceProvider($responder, $jsonBody, $preconditions, $problems, $patchBody);
 
         $provider->register($container);
         $provider->boot();
@@ -71,8 +77,9 @@ final class RestApiServiceProviderTest extends TestCase
         self::assertSame($jsonBody, $container->get(JsonBody::class));
         self::assertSame($preconditions, $container->get(Preconditions::class));
         self::assertSame($problems, $container->get(RestProblemMiddleware::class));
+        self::assertSame($patchBody, $container->get(PatchBody::class));
         self::assertInstanceOf(RequestPageLinks::class, $container->get(RequestPageLinks::class));
-        self::assertCount(5, $container->instances);
+        self::assertCount(6, $container->instances);
 
         $defaults = new class implements BindableContainer {
             /** @var array<string, mixed> */
@@ -102,5 +109,6 @@ final class RestApiServiceProviderTest extends TestCase
         (new RestApiServiceProvider())->register($defaults);
         self::assertInstanceOf(Responder::class, $defaults->get(Responder::class));
         self::assertSame(1_048_576, ($defaults->get(JsonBody::class) instanceof JsonBody ? $defaults->get(JsonBody::class) : null)?->maxBytes);
+        self::assertSame([PatchFormat::Merge, PatchFormat::Json], ($defaults->get(PatchBody::class) instanceof PatchBody ? $defaults->get(PatchBody::class) : null)?->formats);
     }
 }

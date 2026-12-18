@@ -28,9 +28,11 @@ own status, as RFC 9457 problem details.
 - [Content negotiation](#content-negotiation)
 - [Responses](#responses)
 - [Request content](#request-content)
+- [Patches](#patches)
 - [Conditional requests](#conditional-requests)
 - [Problem details](#problem-details)
 - [Pages](#pages)
+- [Discovery and deprecation](#discovery-and-deprecation)
 - [Service provider](#service-provider)
 - [Limits](#limits)
 - [Architecture](#architecture)
@@ -57,8 +59,12 @@ own status, as RFC 9457 problem details.
   never fatal; nothing acceptable is 406, naming what the resource has
   ([ADR-002](docs/adr/ADR-002-content-negotiation-by-rfc-9110.md)).
 - **HAL, JSON:API and JSON.** `Responder` writes a kariricode/hateoas
-  `Resource` in the negotiated format, with `Content-Type`, `Vary: Accept`
-  and a strong `ETag` of the content.
+  `Resource` in the negotiated format, with `Content-Type`, `Vary: Accept`,
+  a strong `ETag` of the content and the `Cache-Control` of a
+  `CachePolicy`; 201, 202 with the monitor of work still running, and 204
+  ([ADR-008](docs/adr/ADR-008-cache-policy-and-the-other-successes.md)).
+  JSON:API's `ext` and `profile` parameters are read as JSON:API 1.1 asks
+  ([ADR-009](docs/adr/ADR-009-json-api-media-type-parameters.md)).
 - **Conditional requests.** `Preconditions` evaluates If-Match,
   If-None-Match, If-Modified-Since and If-Unmodified-Since in the order of
   RFC 9110 §13.2.2, and can require one for every change (428), so no
@@ -67,6 +73,14 @@ own status, as RFC 9457 problem details.
 - **JSON content within limits.** `JsonBody` checks the media type, the
   charset and the coding, counts the bytes it reads whatever
   Content-Length says, and limits the depth.
+- **PATCH.** `PatchBody` applies a JSON Merge Patch (RFC 7396) or a JSON
+  Patch (RFC 6902) to the resource, with the statuses of RFC 5789: 415
+  with Accept-Patch, 400, 409, 422
+  ([ADR-010](docs/adr/ADR-010-patch-documents.md)).
+- **Discovery and deprecation.** `ApiCatalog` answers
+  `/.well-known/api-catalog` (RFC 9727); `DeprecationMiddleware` writes
+  Deprecation, Sunset and the deprecation link
+  ([ADR-011](docs/adr/ADR-011-deprecation-and-the-api-catalog.md)).
 - **One status per mistake.** Every exception carries its code of the
   REST block, 4500–4599, its HTTP status and the headers that status needs;
   `RestProblemMiddleware` answers them as problem details
@@ -194,6 +208,29 @@ gets 304, and an If-Match that does not hold gets 412. A handler that
 changes a resource checks the preconditions before the change, with
 `Preconditions::assert()`.
 
+A `CachePolicy` labels the response for caches, on the 200 and on the 304:
+`noStore()`, `revalidate()` (stored, validated before each use) or
+`fresh($seconds)`, each `private` when asked. Without one, a cache may
+compute a freshness of its own from Last-Modified, so choose one. Work that
+goes on after the response answers 202 with its status and the URI of its
+monitor; a change with nothing to return answers 204:
+
+```php
+use KaririCode\RestApi\ValueObject\CachePolicy;
+
+$response = $responder->ok(new ServerRequest('GET', '/orders/7'), $order, cache: CachePolicy::fresh(60, private: true));
+echo $response->getHeaderLine('Cache-Control'), "\n";
+// private, max-age=60
+
+$job = new Resource(['state' => 'running'], [new Link('self', '/jobs/9')]);
+$accepted = $responder->accepted(new ServerRequest('POST', '/reports'), $job, '/jobs/9', retryAfter: 5);
+echo $accepted->getStatusCode(), ' ', $accepted->getHeaderLine('Location'), ' ', $accepted->getHeaderLine('Retry-After'), "\n";
+// 202 /jobs/9 5
+
+echo $responder->noContent()->getStatusCode(), "\n";
+// 204
+```
+
 ## Request content
 
 `JsonBody` reads the content of a request as a JSON object or array:
@@ -228,6 +265,48 @@ declared Content-Length beyond `maxBytes` (1 MiB by default) is refused
 before reading, and so is content that passes it while it is read, whatever
 the header said (413). The content must parse, as an object or an array no
 deeper than `maxDepth` (64 by default), the root counted (400).
+
+JSON:API content (`application/vnd.api+json`) takes no media type
+parameter but `ext` and `profile`, and no extension, since the package
+applies none: anything else is 415 with `Accept: application/vnd.api+json`
+(JSON:API 1.1). On the Accept side, a JSON:API profile the server does not
+apply is ignored, and an extension makes the instance unacceptable.
+
+## Patches
+
+`PatchBody` reads the content of a PATCH, chooses the format by its
+Content-Type, and applies it to the resource the handler holds, in the
+shape json_decode gives with associative arrays:
+
+```php
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\Http\Core\Message\Stream;
+use KaririCode\RestApi\Core\PatchBody;
+
+$patch = new PatchBody();
+$order = ['status' => 'open', 'lines' => [['sku' => 'A-1', 'quantity' => 2]], 'note' => 'gift'];
+
+$merge = (new ServerRequest('PATCH', '/orders/7', ['Content-Type' => 'application/merge-patch+json']))
+    ->withBody(Stream::fromString('{"status": "paid", "note": null}'));
+$paid = $patch->apply($merge, $order);
+// $paid === ['status' => 'paid', 'lines' => [['sku' => 'A-1', 'quantity' => 2]]]
+
+$operations = (new ServerRequest('PATCH', '/orders/7', ['Content-Type' => 'application/json-patch+json']))
+    ->withBody(Stream::fromString('[{"op": "test", "path": "/status", "value": "open"}, {"op": "add", "path": "/lines/-", "value": {"sku": "B-7", "quantity": 1}}]'));
+$lines = $patch->apply($operations, $order)['lines'];
+// $lines === [['sku' => 'A-1', 'quantity' => 2], ['sku' => 'B-7', 'quantity' => 1]]
+```
+
+A merge patch merges member by member, null removing one; `{}` changes
+nothing, `[]` replaces. A JSON Patch is read whole against RFC 6902 before
+any operation runs, then applied in order; when one fails, none applies.
+The mistakes have the statuses of RFC 5789 §2.2: another format is 415 with
+`Accept-Patch`; a malformed patch is 400 (4507); a location that does not
+exist or a test that does not hold is 409 (4521); a result that is not an
+object or array is 422 (4508). The handler checks the rules of the resource
+on the result before it stores it. `$patch->mediaTypes` is the list for
+Accept-Patch, which kariricode/http's `RouterRequestHandler` writes on the
+204 of OPTIONS when it is given the list.
 
 ## Conditional requests
 
@@ -335,6 +414,58 @@ foreach ((new RequestPageLinks())->links($request, new Page(number: 2, size: 20,
 The links go into a kariricode/hateoas `ResourceCollection`, which
 `Responder` writes like a resource.
 
+## Discovery and deprecation
+
+`ApiCatalog` answers `/.well-known/api-catalog` (RFC 9727) with the APIs of
+the host and the links that describe them; a client that knows only the
+host finds the OpenAPI document of each one:
+
+```php
+use KaririCode\Hateoas\Core\Link\Link;
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Integration\Http\ApiCatalog;
+
+$catalog = new ApiCatalog('https://api.example.com/.well-known/api-catalog', [
+    'https://api.example.com/v1' => [
+        new Link('service-desc', 'https://api.example.com/v1/openapi.json', type: 'application/vnd.oai.openapi+json'),
+        new Link('service-doc', 'https://api.example.com/docs', type: 'text/html'),
+        new Link('status', 'https://api.example.com/v1/health'),
+    ],
+]);
+
+$response = $catalog->handle(new ServerRequest('GET', ApiCatalog::PATH));
+echo $response->getHeaderLine('Content-Type'), "\n";
+// application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"
+echo $response->getBody(), "\n";
+// {"linkset":[{"anchor":"https://api.example.com/.well-known/api-catalog","item":[{"href":"https://api.example.com/v1"}]},
+//  {"anchor":"https://api.example.com/v1","service-desc":[{"href":"https://api.example.com/v1/openapi.json","type":"application/vnd.oai.openapi+json"}],
+//  "service-doc":[{"href":"https://api.example.com/docs","type":"text/html"}],"status":[{"href":"https://api.example.com/v1/health"}]}]}
+```
+
+Route it for GET and HEAD at `ApiCatalog::PATH`. It carries a Link to itself
+with `rel="api-catalog"` and a strong ETag (304 for a client that holds
+it); `$catalog->link` is that Link value, for the API's root resource and
+other responses. Give the root resource a `service-desc` link to the same
+description.
+
+`DeprecationMiddleware` tells the clients of the routes it guards that they
+are deprecated, and when they stop answering:
+
+```php
+use KaririCode\RestApi\Integration\Http\DeprecationMiddleware;
+
+$deprecated = new DeprecationMiddleware(
+    deprecatedAt: new DateTimeImmutable('2027-01-01 00:00:00 UTC'),
+    sunsetAt: new DateTimeImmutable('2027-07-01 00:00:00 UTC'),
+    policy: 'https://developer.example.com/deprecation',
+);
+// Deprecation: @1798761600
+// Sunset: Thu, 01 Jul 2027 00:00:00 GMT
+// Link: <https://developer.example.com/deprecation>; rel="deprecation"
+```
+
+A sunset before the deprecation is a setting out of range (4570).
+
 ## Service provider
 
 `RestApiServiceProvider` binds one setup of the parts into a container of
@@ -353,8 +484,8 @@ $container->register(new RestApiServiceProvider(
 ));
 ```
 
-It binds `Responder`, `JsonBody`, `Preconditions`, `RestProblemMiddleware`
-and `RequestPageLinks` as instances. `composer.json` declares it under
+It binds `Responder`, `JsonBody`, `Preconditions`, `RestProblemMiddleware`,
+`PatchBody` and `RequestPageLinks` as instances. `composer.json` declares it under
 `extra.kariricode.providers`, so kariricode/framework 6.1 boots it with
 the defaults when the package is installed; an application that builds it
 with its own parts, as above, passes that instance, which takes the place
@@ -365,7 +496,11 @@ of the declared class.
 - `Responder::ok()` renders the representation to hash it, so a 304 costs
   the rendering; a handler that knows the version of a resource cheaply
   evaluates `Preconditions` with that tag first.
-- The formats are those of kariricode/hateoas: HAL, JSON:API and JSON.
+- The formats are those of kariricode/hateoas: HAL, JSON:API and JSON; no
+  JSON:API extension is applied.
+- A patched resource is held as PHP arrays: an object whose member names
+  are 0 to n-1 in order reads as an array, and the empty array as an
+  object.
 - Compressed request content is refused; a client sends it plain.
 - `Responder` writes strong ETags only.
 - Page links are offset pages, by number and size.
@@ -377,13 +512,13 @@ with their reasons.
 
 | Path | Files | Role |
 |---|---|---|
-| `src/Core` | 6 | `Negotiator`, `Responder`, `JsonBody`, `Preconditions`, and the readers `AcceptHeader` and `HttpDate` (`@internal`) |
-| `src/ValueObject` | 4 | `MediaType`, `EntityTag`, and `MediaRange` and `EntityTags` (`@internal`) |
-| `src/Enum` | 2 | `Format`, `Outcome` |
-| `src/Exception` | 12 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and nine final exceptions, one per code |
-| `src/Integration/Http` | 2 | `RestProblemMiddleware`, `RequestPageLinks` |
+| `src/Core` | 9 | `Negotiator`, `Responder`, `JsonBody`, `PatchBody`, `Preconditions`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
+| `src/ValueObject` | 5 | `MediaType`, `EntityTag`, `CachePolicy`, and `MediaRange` and `EntityTags` (`@internal`) |
+| `src/Enum` | 3 | `Format`, `PatchFormat`, `Outcome` |
+| `src/Exception` | 15 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and twelve final exceptions, one per code |
+| `src/Integration/Http` | 4 | `RestProblemMiddleware`, `RequestPageLinks`, `DeprecationMiddleware`, `ApiCatalog` |
 | `src/Provider` | 1 | `RestApiServiceProvider` |
-| `tests` | 14 | Unit, Conformance |
+| `tests` | 21 | Unit, Conformance |
 
 Details: [docs/README.md](docs/README.md). Quality gates and measured
 results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
@@ -394,8 +529,9 @@ package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
 
 ```text
 request ─▶ RestProblemMiddleware ─▶ handler ─┬─ JsonBody ─▶ array
-  (kariricode/http PSR-7, PSR-15)            ├─ Preconditions ─▶ 412 / 428
-                                             └─ Responder(Resource) ─▶ 200 / 201 / 304 / 406
+  (kariricode/http PSR-7, PSR-15)            ├─ PatchBody(array) ─▶ array · 400 / 409 / 415 / 422
+                                             ├─ Preconditions ─▶ 412 / 428
+                                             └─ Responder(Resource) ─▶ 200 / 201 / 202 / 204 / 304 / 406
                                                   ├─ Negotiator(Accept) ─▶ Format
                                                   └─ kariricode/hateoas ─▶ HAL, JSON:API, JSON
 kariricode/exception ^2.1.10   family bases · Failure · REST 4500–4599
@@ -418,21 +554,24 @@ case and `getCode()` its integer; `$e->status` is the HTTP status that
 answers it and `$e->headers` the fields it needs. Messages start with
 `[REST_45xx]`, name the rule and the server's own values, and never repeat
 what the client sent (Specification E-047). Every class implements
-`RestException`; the interface `RequestRejectedException` (4500–4506)
+`RestException`; the interface `RequestRejectedException` (4500–4508)
 keeps the name of the 1.x class, so a `catch` of it keeps working
 ([ADR-005](docs/adr/ADR-005-exceptions-and-the-rest-code-block.md)).
 
 | Code | `RestCode` case | Exception | Interface | Family | Status | Named constructors |
 |---|---|---|---|---|---|---|
 | REST_4500 | `NotAcceptable` | `NotAcceptableException` | `RequestRejectedException` | Protocol | 406 | `noneAccepted()` |
-| REST_4501 | `UnsupportedMediaType` | `UnsupportedMediaTypeException` | `RequestRejectedException` | Protocol | 415, with `Accept` | `notAccepted()` |
+| REST_4501 | `UnsupportedMediaType` | `UnsupportedMediaTypeException` | `RequestRejectedException` | Protocol | 415, with `Accept` (and `Accept-Patch` for a PATCH) | `notAccepted()`, `notAPatch()`, `jsonApiParameters()` |
 | REST_4502 | `ContentTooLarge` | `ContentTooLargeException` | `RequestRejectedException` | Protocol | 413 | `aboveLimit()` |
 | REST_4503 | `MalformedContent` | `MalformedContentException` | `RequestRejectedException` | Protocol | 400 | `notJson()`, `tooDeep()`, `notObjectOrArray()` |
 | REST_4504 | `PreconditionRequired` | `PreconditionRequiredException` | `RequestRejectedException` | Protocol | 428 | `ifMatchMissing()` |
 | REST_4505 | `UnsupportedContentCoding` | `UnsupportedContentCodingException` | `RequestRejectedException` | Protocol | 415, with `Accept-Encoding` | `encoded()` |
 | REST_4506 | `MalformedPrecondition` | `MalformedPreconditionException` | `RequestRejectedException` | Protocol | 400 | `notEntityTags()` |
+| REST_4507 | `MalformedPatch` | `MalformedPatchException` | `RequestRejectedException` | Protocol | 400 | `notOperations()`, `operationOutOfGrammar()`, `notAPointer()`, `moveIntoItsChildren()` |
+| REST_4508 | `UnprocessablePatch` | `UnprocessablePatchException` | `RequestRejectedException` | Validation | 422 | `notAContainer()` |
 | REST_4520 | `PreconditionFailed` | `PreconditionFailedException` | — | Conflict | 412 | `failed()` |
-| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()` |
+| REST_4521 | `PatchConflict` | `PatchConflictException` | — | Conflict | 409 | `locationMissing()`, `testFailed()` |
+| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()`, `cacheSecondsOutOfRange()`, `retryAfterNegative()`, `patchFormatsNotPatchFormats()`, `patchBodyLimits()`, `sunsetBeforeDeprecation()`, `catalogNotLinks()` |
 
 ```php
 use KaririCode\RestApi\Core\JsonBody;
@@ -462,21 +601,24 @@ measured on the CI run of the revision, is
 | Error codes | REST 4500–4599 |
 
 The documents it follows, and their editions: RFC 9110 (HTTP Semantics),
-RFC 6585 (428), RFC 9457 (problem details), RFC 8259 (JSON) and RFC 6839
-(`+json`) ([SPEC-001 §1](docs/spec/SPEC-001-rest-api.md#1-scope)). The
+RFC 9111 (caching), RFC 6585 (428), RFC 9457 (problem details), RFC 8259
+(JSON), RFC 6839 (`+json`), RFC 5789 (PATCH), RFC 7396 (JSON Merge Patch),
+RFC 6902 and RFC 6901 (JSON Patch, JSON Pointer), JSON:API 1.1 (`ext` and
+`profile`), RFC 9745 and RFC 8594 (Deprecation, Sunset), and RFC 9727,
+RFC 9264 and RFC 8631 (the API catalog) ([SPEC-001 §1](docs/spec/SPEC-001-rest-api.md#1-scope)). The
 ASVS 5.0 requirements the package touches, with the tests behind them:
 [SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
 ## Compatibility
 
-The 23 `@api` types are covered: within 2.x, a release does not remove or
+The 31 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
 (KaririCode Specification 4.8 §32.3). The promise also covers the codes of
 `RestCode`, the statuses and header fields of each exception, and the
 choices of the negotiation. Message texts are not part of it;
-`Core\AcceptHeader`, `Core\HttpDate`, `ValueObject\MediaRange` and
-`ValueObject\EntityTags` are `@internal`.
+`Core\AcceptHeader`, `Core\HttpDate`, `Core\Content`, `Core\JsonPatch`,
+`ValueObject\MediaRange` and `ValueObject\EntityTags` are `@internal`.
 
 ## Upgrading
 
@@ -537,8 +679,8 @@ documentation, its links and their anchors.
 
 ## Documentation
 
-- [SPEC-001: kariricode/rest-api 2.0.0](docs/spec/SPEC-001-rest-api.md)
-- [Architecture decision records](docs/adr) (7)
+- [SPEC-001: kariricode/rest-api 2.1.0](docs/spec/SPEC-001-rest-api.md)
+- [Architecture decision records](docs/adr) (11)
 - [QD-V480-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\RestApi — Documentation](docs/README.md)
