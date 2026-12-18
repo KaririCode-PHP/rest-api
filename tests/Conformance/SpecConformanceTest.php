@@ -57,7 +57,7 @@ final class SpecConformanceTest extends TestCase
     private const array IMPORTS = [
         'KaririCode\\Contract' => ['Provider/'],
         'KaririCode\\Exception' => ['Exception/', 'Integration/Http/RestProblemMiddleware.php'],
-        'KaririCode\\Hateoas' => ['Core/Responder.php', 'Integration/Http/RequestPageLinks.php'],
+        'KaririCode\\Hateoas' => ['Core/Responder.php', 'Integration/Http/ApiCatalog.php', 'Integration/Http/DeprecationMiddleware.php', 'Integration/Http/RequestPageLinks.php'],
         'KaririCode\\Http' => ['Core/Responder.php', 'Exception/', 'Integration/Http/'],
         'Psr\\Http' => ['Core/Content.php', 'Core/JsonBody.php', 'Core/PatchBody.php', 'Core/Preconditions.php', 'Core/Responder.php', 'Integration/Http/'],
     ];
@@ -94,7 +94,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(35, self::types(), 'src/ holds the 35 types of SPEC-001 §2');
+        self::assertCount(37, self::types(), 'src/ holds the 37 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -516,7 +516,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(10, $adrs);
+        self::assertCount(11, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);

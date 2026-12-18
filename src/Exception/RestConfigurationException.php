@@ -15,8 +15,9 @@ use KaririCode\Http\Enum\StatusCode;
  * The application set the package up wrong: an entity tag or a media type
  * out of the grammar, the offered media types, the formats or the patch
  * formats that are not a list of their type, the limits of JsonBody or
- * PatchBody, the media types JsonBody reads, or a cache policy or a
- * Retry-After out of range. The answer is 500, so
+ * PatchBody, the media types JsonBody reads, a cache policy or a
+ * Retry-After out of range, a sunset before its deprecation, or an API
+ * catalog that is not a map of links. The answer is 500, so
  * the problem middleware leaves it to the application's error handling.
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
@@ -108,5 +109,15 @@ final class RestConfigurationException extends ConfigurationException implements
     public static function patchBodyLimits(): self
     {
         return new self('PatchBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.');
+    }
+
+    public static function sunsetBeforeDeprecation(): self
+    {
+        return new self('A resource is not sunset before it is deprecated (RFC 9745 §3).');
+    }
+
+    public static function catalogNotLinks(): self
+    {
+        return new self('An API catalog maps the URI of each API to a list of hateoas Link that are not templated.');
     }
 }

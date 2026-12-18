@@ -48,6 +48,8 @@ write (ADR-001).
 | `Enum\PatchFormat` | `@api` | JSON Merge Patch and JSON Patch, by their media types |
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
 | `Integration\Http\RequestPageLinks` | `@api` | the links of a page on the request's path and query |
+| `Integration\Http\DeprecationMiddleware` | `@api` | Deprecation, Sunset and the deprecation link on the responses of the routes it guards |
+| `Integration\Http\ApiCatalog` | `@api` | the API catalog of the host at `/.well-known/api-catalog` |
 | `Provider\RestApiServiceProvider` | `@api` | binds one setup of the parts into a container |
 | `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and twelve final exceptions, one per code | `@api` | §8 (ADR-006) |
 
@@ -208,6 +210,19 @@ state. Settings are checked in the constructors (SpecConformanceTest).
 - `RestApiServiceProvider` MUST bind the responder, the JSON reader, the
   preconditions and the problem middleware it is given, and a
   `RequestPageLinks`, as instances (RestApiServiceProviderTest).
+- `DeprecationMiddleware` MUST write `Deprecation: @<seconds>` on the
+  response the handler returns, `Sunset` as an IMF-fixdate when given, and
+  add a Link with `rel="deprecation"` to the policy when given, after the
+  handler's own; a sunset before the deprecation is 4570 (ADR-011)
+  (DeprecationMiddlewareTest).
+- `ApiCatalog` MUST answer `application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"`
+  with a first entry anchored at the catalog that names each API with
+  `item`, then one entry per API with its links grouped by relation, each
+  target with `href` and, when given, `type`, `title` and `hreflang` as an
+  array; a Link with `rel="api-catalog"` to itself; a strong ETag, with
+  304 for a client that holds it and 412 for an If-Match that does not
+  hold; HEAD without content. APIs that are not a map of lists of
+  non-templated `Link` are 4570 (ADR-011) (ApiCatalogTest).
 
 ## 8. Errors
 

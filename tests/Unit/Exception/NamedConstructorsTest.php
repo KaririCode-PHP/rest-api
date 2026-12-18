@@ -82,6 +82,8 @@ final class NamedConstructorsTest extends TestCase
         yield 'RestConfigurationException::retryAfterNegative' => [static fn(): RestException => RestConfigurationException::retryAfterNegative(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] Retry-After is a number of seconds, 0 or more (RFC 9110 §10.2.3).', []];
         yield 'RestConfigurationException::patchFormatsNotPatchFormats' => [static fn(): RestException => RestConfigurationException::patchFormatsNotPatchFormats(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] The patch formats are a list of PatchFormat, at least one, each once.', []];
         yield 'RestConfigurationException::patchBodyLimits' => [static fn(): RestException => RestConfigurationException::patchBodyLimits(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] PatchBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.', []];
+        yield 'RestConfigurationException::sunsetBeforeDeprecation' => [static fn(): RestException => RestConfigurationException::sunsetBeforeDeprecation(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] A resource is not sunset before it is deprecated (RFC 9745 §3).', []];
+        yield 'RestConfigurationException::catalogNotLinks' => [static fn(): RestException => RestConfigurationException::catalogNotLinks(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] An API catalog maps the URI of each API to a list of hateoas Link that are not templated.', []];
     }
 
     /**
