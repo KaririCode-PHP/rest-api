@@ -216,7 +216,15 @@ goes on after the response answers 202 with its status and the URI of its
 monitor; a change with nothing to return answers 204:
 
 ```php
+use KaririCode\Hateoas\Core\Link\Link;
+use KaririCode\Hateoas\Core\Resource\Resource;
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\Responder;
+use KaririCode\RestApi\Enum\Format;
 use KaririCode\RestApi\ValueObject\CachePolicy;
+
+$responder = new Responder([Format::Hal, Format::Json]);
+$order = new Resource(['total' => 120.5], [new Link('self', '/orders/7')], type: 'orders', id: '7');
 
 $response = $responder->ok(new ServerRequest('GET', '/orders/7'), $order, cache: CachePolicy::fresh(60, private: true));
 echo $response->getHeaderLine('Cache-Control'), "\n";
