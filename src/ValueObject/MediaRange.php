@@ -39,13 +39,18 @@ final readonly class MediaRange
     /** The media type of JSON:API, whose `ext` and `profile` parameters a server reads. */
     private const string JSON_API = 'application/vnd.api+json';
 
+    /** @var array<string, string> the parameters the range asks of a type */
+    private array $named;
+
     /** @param array<string, string> $parameters */
     public function __construct(
         public string $type,
         public string $subtype,
         public array $parameters,
         public int $weight,
-    ) {}
+    ) {
+        $this->named = $type . '/' . $subtype === self::JSON_API ? self::jsonApi($parameters) : $parameters;
+    }
 
     /** How specific the range is for the media type; null when it does not match it. */
     public function specificity(MediaType $mediaType): ?int
@@ -57,7 +62,7 @@ final readonly class MediaRange
         return match (true) {
             $this->type === '*' => 0,
             $this->subtype === '*' => 1,
-            default => 2 + count($this->named()),
+            default => 2 + count($this->named),
         };
     }
 
@@ -73,7 +78,7 @@ final readonly class MediaRange
     /** Whether every parameter the range names has its value in the media type, compared without case. */
     private function parametersMatch(MediaType $mediaType): bool
     {
-        foreach ($this->named() as $name => $value) {
+        foreach ($this->named as $name => $value) {
             if (strcasecmp($mediaType->parameters[$name] ?? '', $value) !== 0) {
                 return false;
             }
@@ -83,24 +88,21 @@ final readonly class MediaRange
     }
 
     /**
-     * The parameters the range asks of a type: all of them, but for
-     * JSON:API the profile, and an ext that names no extension.
+     * The parameters a JSON:API range asks of a type: all of them but the
+     * profile, and an ext that names no extension.
+     *
+     * @param array<string, string> $parameters
      *
      * @return array<string, string>
      */
-    private function named(): array
+    private static function jsonApi(array $parameters): array
     {
-        if ($this->type . '/' . $this->subtype !== self::JSON_API) {
-            return $this->parameters;
+        unset($parameters['profile']);
+
+        if (trim($parameters['ext'] ?? '') === '') {
+            unset($parameters['ext']);
         }
 
-        $named = $this->parameters;
-        unset($named['profile']);
-
-        if (trim($named['ext'] ?? '') === '') {
-            unset($named['ext']);
-        }
-
-        return $named;
+        return $parameters;
     }
 }
