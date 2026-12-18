@@ -7,8 +7,12 @@ namespace KaririCode\RestApi\Tests\Unit\Core;
 use KaririCode\Http\Core\Message\ServerRequest;
 use KaririCode\Http\Core\Message\Stream;
 use KaririCode\RestApi\Core\JsonBody;
+use KaririCode\RestApi\Exception\ContentTooLargeException;
+use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
+use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -18,7 +22,10 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 
 #[CoversClass(JsonBody::class)]
-#[CoversClass(RequestRejectedException::class)]
+#[CoversClass(ContentTooLargeException::class)]
+#[CoversClass(MalformedContentException::class)]
+#[CoversClass(UnsupportedMediaTypeException::class)]
+#[CoversClass(UnsupportedContentCodingException::class)]
 #[CoversClass(RestConfigurationException::class)]
 #[UsesClass(MediaType::class)]
 final class JsonBodyTest extends TestCase
@@ -81,7 +88,7 @@ final class JsonBodyTest extends TestCase
         } catch (RequestRejectedException $error) {
             self::assertSame(415, $error->status->code());
             self::assertSame(['Accept' => 'application/json'], $error->headers);
-            self::assertSame('[REST_4501] The request content must be application/json, in UTF-8.', $error->getMessage());
+            self::assertSame('[REST_4501] The request content must be "application/json", in UTF-8.', $error->getMessage());
         }
     }
 
@@ -91,7 +98,7 @@ final class JsonBodyTest extends TestCase
         $body = new JsonBody(mediaTypes: ['application/json', 'application/vnd.api+json'], structuredSuffix: false);
 
         self::assertSame(['a' => 1], $body->read(self::request('{"a":1}', ['Content-Type' => 'application/vnd.api+json'])));
-        $this->expectExceptionObject(RequestRejectedException::unsupportedMediaType(['application/json', 'application/vnd.api+json']));
+        $this->expectExceptionObject(UnsupportedMediaTypeException::notAccepted(['application/json', 'application/vnd.api+json']));
 
         $body->read(self::request('{"a":1}', ['Content-Type' => 'application/merge-patch+json']));
     }
@@ -120,7 +127,7 @@ final class JsonBodyTest extends TestCase
     #[DataProvider('tooLarge')]
     public function contentBeyondTheLimitIs413(string $content, array $headers): void
     {
-        $this->expectExceptionObject(RequestRejectedException::contentTooLarge(32));
+        $this->expectExceptionObject(ContentTooLargeException::aboveLimit(32));
 
         (new JsonBody(maxBytes: 32))->read(self::request($content, $headers));
     }
@@ -141,7 +148,7 @@ final class JsonBodyTest extends TestCase
     #[Test]
     public function contentOneByteBeyondAChunkIs413(): void
     {
-        $this->expectExceptionObject(RequestRejectedException::contentTooLarge(8192));
+        $this->expectExceptionObject(ContentTooLargeException::aboveLimit(8192));
 
         (new JsonBody(maxBytes: 8192))->read(self::request('[' . str_repeat(' ', 8191) . ']'));
     }
@@ -163,23 +170,23 @@ final class JsonBodyTest extends TestCase
         self::assertSame([], (new JsonBody(maxBytes: 2, maxDepth: 1))->read(self::request('[]')));
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, MalformedContentException}> */
     public static function malformed(): iterable
     {
-        yield 'empty' => ['', 'is not JSON'];
-        yield 'broken' => ['{"a":', 'is not JSON'];
-        yield 'a scalar' => ['12', 'is not a JSON object or array'];
-        yield 'a string' => ['"a"', 'is not a JSON object or array'];
-        yield 'null' => ['null', 'is not a JSON object or array'];
-        yield 'not UTF-8' => ["{\"a\":\"\xC3(\"}", 'is not JSON'];
-        yield 'too deep' => [str_repeat('[', 4) . str_repeat(']', 4), 'nests arrays and objects deeper than 3 levels'];
+        yield 'empty' => ['', MalformedContentException::notJson()];
+        yield 'broken' => ['{"a":', MalformedContentException::notJson()];
+        yield 'a scalar' => ['12', MalformedContentException::notObjectOrArray()];
+        yield 'a string' => ['"a"', MalformedContentException::notObjectOrArray()];
+        yield 'null' => ['null', MalformedContentException::notObjectOrArray()];
+        yield 'not UTF-8' => ["{\"a\":\"\xC3(\"}", MalformedContentException::notJson()];
+        yield 'too deep' => [str_repeat('[', 4) . str_repeat(']', 4), MalformedContentException::tooDeep(3)];
     }
 
     #[Test]
     #[DataProvider('malformed')]
-    public function contentThatIsNotAJsonObjectOrArrayIs400(string $content, string $rule): void
+    public function contentThatIsNotAJsonObjectOrArrayIs400(string $content, MalformedContentException $expected): void
     {
-        $this->expectExceptionObject(RequestRejectedException::malformedContent($rule));
+        $this->expectExceptionObject($expected);
 
         (new JsonBody(maxDepth: 3))->read(self::request($content));
     }
@@ -192,26 +199,27 @@ final class JsonBodyTest extends TestCase
         self::assertNotEmpty((new JsonBody(maxDepth: 512))->read(self::request(str_repeat('[', 512) . str_repeat(']', 512))));
     }
 
-    /** @return iterable<string, array{int, int, array<array-key, mixed>, string, string}> */
+    /** @return iterable<string, array{int, int, array<array-key, mixed>, RestConfigurationException}> */
     public static function badSettings(): iterable
     {
-        $limits = 'has a maxBytes of 1 or more and a maxDepth from 1 to 512';
+        $limits = RestConfigurationException::jsonBodyLimits();
+        $mediaTypes = RestConfigurationException::mediaTypesNotMediaTypes();
 
-        yield 'no bytes' => [0, 64, ['application/json'], 'JSON body', $limits];
-        yield 'no depth' => [1024, 0, ['application/json'], 'JSON body', $limits];
-        yield 'too deep' => [1024, 513, ['application/json'], 'JSON body', $limits];
-        yield 'no media type' => [1024, 64, [], 'mediaTypes', 'is a list of media types, at least one'];
-        yield 'a map of media types' => [1024, 64, ['json' => 'application/json'], 'mediaTypes', 'is a list of media types, at least one'];
-        yield 'a media type that does not parse' => [1024, 64, ['json'], 'mediaTypes', 'is a list of media types, such as "application/json"'];
-        yield 'something else' => [1024, 64, [7], 'mediaTypes', 'is a list of media types, such as "application/json"'];
+        yield 'no bytes' => [0, 64, ['application/json'], $limits];
+        yield 'no depth' => [1024, 0, ['application/json'], $limits];
+        yield 'too deep' => [1024, 513, ['application/json'], $limits];
+        yield 'no media type' => [1024, 64, [], $mediaTypes];
+        yield 'a map of media types' => [1024, 64, ['json' => 'application/json'], $mediaTypes];
+        yield 'a media type that does not parse' => [1024, 64, ['json'], $mediaTypes];
+        yield 'something else' => [1024, 64, [7], $mediaTypes];
     }
 
     /** @param array<array-key, mixed> $mediaTypes */
     #[Test]
     #[DataProvider('badSettings')]
-    public function settingsOutOfRangeAreRefused(int $maxBytes, int $maxDepth, array $mediaTypes, string $setting, string $rule): void
+    public function settingsOutOfRangeAreRefused(int $maxBytes, int $maxDepth, array $mediaTypes, RestConfigurationException $expected): void
     {
-        $this->expectExceptionObject(RestConfigurationException::invalidSetting($setting, $rule));
+        $this->expectExceptionObject($expected);
 
         // @phpstan-ignore argument.type (the run-time check is the point)
         new JsonBody($maxBytes, $maxDepth, $mediaTypes);

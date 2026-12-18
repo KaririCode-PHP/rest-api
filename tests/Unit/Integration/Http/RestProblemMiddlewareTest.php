@@ -7,9 +7,14 @@ namespace KaririCode\RestApi\Tests\Unit\Integration\Http;
 use KaririCode\Http\Core\Factory\HttpFactory;
 use KaririCode\Http\Core\Message\Response;
 use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Exception\ContentTooLargeException;
+use KaririCode\RestApi\Exception\MalformedContentException;
+use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
-use KaririCode\RestApi\Exception\RequestRejectedException;
+use KaririCode\RestApi\Exception\PreconditionRequiredException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
+use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -23,7 +28,12 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Throwable;
 
 #[CoversClass(RestProblemMiddleware::class)]
-#[UsesClass(RequestRejectedException::class)]
+#[UsesClass(NotAcceptableException::class)]
+#[UsesClass(UnsupportedMediaTypeException::class)]
+#[UsesClass(UnsupportedContentCodingException::class)]
+#[UsesClass(ContentTooLargeException::class)]
+#[UsesClass(MalformedContentException::class)]
+#[UsesClass(PreconditionRequiredException::class)]
 #[UsesClass(PreconditionFailedException::class)]
 #[UsesClass(RestConfigurationException::class)]
 final class RestProblemMiddlewareTest extends TestCase
@@ -44,12 +54,12 @@ final class RestProblemMiddlewareTest extends TestCase
     /** @return iterable<string, array{Throwable, int, string, string, string, array<string, string>}> */
     public static function failures(): iterable
     {
-        yield '406' => [RequestRejectedException::notAcceptable(['application/hal+json']), 406, 'Not Acceptable', 'REST_4500', 'The resource is available as application/hal+json; the Accept header allows none of them.', []];
-        yield '415' => [RequestRejectedException::unsupportedMediaType(['application/json']), 415, 'Unsupported Media Type', 'REST_4501', 'The request content must be application/json, in UTF-8.', ['Accept' => 'application/json']];
-        yield '415 for a coding' => [RequestRejectedException::unsupportedContentCoding(), 415, 'Unsupported Media Type', 'REST_4505', 'The request content must not be encoded: send it without Content-Encoding.', ['Accept-Encoding' => 'identity']];
-        yield '413' => [RequestRejectedException::contentTooLarge(10), 413, 'Content Too Large', 'REST_4502', 'The request content is larger than 10 bytes.', []];
-        yield '400' => [RequestRejectedException::malformedContent('is not JSON'), 400, 'Bad Request', 'REST_4503', 'The request content is not JSON.', []];
-        yield '428' => [RequestRejectedException::preconditionRequired(), 428, 'Precondition Required', 'REST_4504', 'The request must be conditional to change the resource: send If-Match with the entity tag you hold.', []];
+        yield '406' => [NotAcceptableException::noneAccepted(['application/hal+json']), 406, 'Not Acceptable', 'REST_4500', 'The resource is available as "application/hal+json"; the Accept header allows none of them.', []];
+        yield '415' => [UnsupportedMediaTypeException::notAccepted(['application/json']), 415, 'Unsupported Media Type', 'REST_4501', 'The request content must be "application/json", in UTF-8.', ['Accept' => 'application/json']];
+        yield '415 for a coding' => [UnsupportedContentCodingException::encoded(), 415, 'Unsupported Media Type', 'REST_4505', 'The request content must not be encoded: send it without Content-Encoding.', ['Accept-Encoding' => 'identity']];
+        yield '413' => [ContentTooLargeException::aboveLimit(10), 413, 'Content Too Large', 'REST_4502', 'The request content is larger than 10 bytes.', []];
+        yield '400' => [MalformedContentException::notJson(), 400, 'Bad Request', 'REST_4503', 'The request content is not JSON.', []];
+        yield '428' => [PreconditionRequiredException::ifMatchMissing(), 428, 'Precondition Required', 'REST_4504', 'The request must be conditional to change the resource: send If-Match with the entity tag you hold.', []];
         // A conflict shows the text of its family, never its own (Failure, CWE-209).
         yield '412' => [PreconditionFailedException::failed(), 412, 'Precondition Failed', 'REST_4520', 'The resource changed after it was read; read it again and retry.', []];
     }
@@ -73,7 +83,7 @@ final class RestProblemMiddlewareTest extends TestCase
     /** @return iterable<string, array{\Exception}> */
     public static function others(): iterable
     {
-        yield 'a setting of the package' => [RestConfigurationException::invalidSetting('formats', 'is a list of Format')];
+        yield 'a setting of the package' => [RestConfigurationException::formatsNotFormats()];
         yield 'anything else' => [new LogicException('boom')];
     }
 

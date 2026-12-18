@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Core;
 
 use JsonException;
+use KaririCode\RestApi\Exception\ContentTooLargeException;
+use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
+use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -62,7 +66,7 @@ final readonly class JsonBody
         public bool $structuredSuffix = true,
     ) {
         if ($maxBytes < 1 || $maxDepth < 1 || $maxDepth > 512) {
-            throw RestConfigurationException::invalidSetting('JSON body', 'has a maxBytes of 1 or more and a maxDepth from 1 to 512');
+            throw RestConfigurationException::jsonBodyLimits();
         }
 
         $this->depth = $maxDepth + 1;
@@ -76,7 +80,7 @@ final readonly class JsonBody
         $this->accepted = $accepted;
 
         if ($accepted === [] || !array_is_list($mediaTypes)) {
-            throw RestConfigurationException::invalidSetting('mediaTypes', 'is a list of media types, at least one');
+            throw RestConfigurationException::mediaTypesNotMediaTypes();
         }
     }
 
@@ -92,11 +96,11 @@ final readonly class JsonBody
         $coding = strtolower($request->getHeaderLine('Content-Encoding'));
 
         if ($coding !== '' && $coding !== 'identity') {
-            throw RequestRejectedException::unsupportedContentCoding();
+            throw UnsupportedContentCodingException::encoded();
         }
 
         if (!$this->accepts(MediaType::parse($request->getHeaderLine('Content-Type')))) {
-            throw RequestRejectedException::unsupportedMediaType(array_map(static fn(MediaType $type): string => $type->essence, $this->accepted));
+            throw UnsupportedMediaTypeException::notAccepted(array_map(static fn(MediaType $type): string => $type->essence, $this->accepted));
         }
 
         return $this->decode($this->content($request));
@@ -105,7 +109,7 @@ final readonly class JsonBody
     /** @throws RestConfigurationException 4570 for something else than a media type */
     private static function mediaType(mixed $type): MediaType
     {
-        return (is_string($type) ? MediaType::parse($type) : null) ?? throw RestConfigurationException::invalidSetting('mediaTypes', 'is a list of media types, such as "application/json"');
+        return (is_string($type) ? MediaType::parse($type) : null) ?? throw RestConfigurationException::mediaTypesNotMediaTypes();
     }
 
     private function accepts(?MediaType $type): bool
@@ -127,7 +131,7 @@ final readonly class JsonBody
 
         // A length beyond PHP's integers reads as the largest one.
         if (ctype_digit($declared) && (int) $declared > $this->maxBytes) {
-            throw RequestRejectedException::contentTooLarge($this->maxBytes);
+            throw ContentTooLargeException::aboveLimit($this->maxBytes);
         }
 
         $stream = $request->getBody();
@@ -142,7 +146,7 @@ final readonly class JsonBody
             $content .= $stream->read(self::CHUNK);
         }
 
-        return strlen($content) > $this->maxBytes ? throw RequestRejectedException::contentTooLarge($this->maxBytes) : $content;
+        return strlen($content) > $this->maxBytes ? throw ContentTooLargeException::aboveLimit($this->maxBytes) : $content;
     }
 
     /**
@@ -155,7 +159,7 @@ final readonly class JsonBody
         try {
             return self::container(json_decode($content, associative: true, depth: $this->depth, flags: JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING));
         } catch (JsonException $error) {
-            throw RequestRejectedException::malformedContent($error->getCode() === JSON_ERROR_DEPTH ? "nests arrays and objects deeper than {$this->maxDepth} levels" : 'is not JSON');
+            throw ($error->getCode() === JSON_ERROR_DEPTH ? MalformedContentException::tooDeep($this->maxDepth) : MalformedContentException::notJson());
         }
     }
 
@@ -166,6 +170,6 @@ final readonly class JsonBody
      */
     private static function container(mixed $value): array
     {
-        return is_array($value) ? $value : throw RequestRejectedException::malformedContent('is not a JSON object or array');
+        return is_array($value) ? $value : throw MalformedContentException::notObjectOrArray();
     }
 }

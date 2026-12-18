@@ -13,6 +13,7 @@ use KaririCode\Http\Core\Factory\HttpFactory;
 use KaririCode\Http\Enum\StatusCode;
 use KaririCode\RestApi\Enum\Format;
 use KaririCode\RestApi\Enum\Outcome;
+use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
@@ -80,7 +81,7 @@ final readonly class Responder
         }
 
         if ($offered === [] || !array_is_list($formats) || count(array_unique(array_map(static fn(MediaType $type): string => $type->essence, $offered))) !== count($offered)) {
-            throw RestConfigurationException::invalidSetting('formats', 'is a list of Format, at least one, each once');
+            throw RestConfigurationException::formatsNotFormats();
         }
 
         $this->negotiator = new Negotiator($offered);
@@ -126,7 +127,7 @@ final readonly class Responder
     /** @throws RestConfigurationException 4570 for something else than Format */
     private static function mediaType(mixed $format): MediaType
     {
-        return $format instanceof Format ? $format->mediaType() : throw RestConfigurationException::invalidSetting('formats', 'is a list of Format');
+        return $format instanceof Format ? $format->mediaType() : throw RestConfigurationException::formatsNotFormats();
     }
 
     /** @throws RequestRejectedException 4500 when the Accept header allows none of the formats */
@@ -136,7 +137,7 @@ final readonly class Responder
         $chosen = $this->negotiator->negotiate($accept);
 
         return $chosen === null
-            ? throw RequestRejectedException::notAcceptable(array_map(static fn(Format $format): string => $format->value, $this->formats))
+            ? throw NotAcceptableException::noneAccepted(array_map(static fn(Format $format): string => $format->value, $this->formats))
             : Format::from($chosen->essence);
     }
 

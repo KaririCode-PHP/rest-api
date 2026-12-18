@@ -52,14 +52,14 @@ final readonly class Negotiator
         }
 
         if ($offered === [] || !array_is_list($offered) || count(array_unique($essences)) !== count($essences)) {
-            throw RestConfigurationException::invalidSetting('offered', 'is a list of MediaType, at least one, each type once');
+            throw RestConfigurationException::offeredNotMediaTypes();
         }
     }
 
     /** @throws RestConfigurationException 4570 for something else than MediaType */
     private static function essence(mixed $type): string
     {
-        return $type instanceof MediaType ? $type->essence : throw RestConfigurationException::invalidSetting('offered', 'is a list of MediaType');
+        return $type instanceof MediaType ? $type->essence : throw RestConfigurationException::offeredNotMediaTypes();
     }
 
     /** The media type to respond with; null when the Accept header allows none of the offered ones. */

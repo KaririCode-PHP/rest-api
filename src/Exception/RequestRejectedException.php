@@ -4,113 +4,42 @@ declare(strict_types=1);
 
 namespace KaririCode\RestApi\Exception;
 
-use KaririCode\Exception\ProtocolException;
-use KaririCode\Http\Enum\StatusCode;
-
 // ── Exception: RequestRejectedException ──────────────────────────────
-// A request the API cannot serve as it was sent.
+// A request the API cannot serve as it was sent (codes 4500–4506).
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Thrown when the client asks for a representation the resource does not
- * have (406), sends content of another media type or coding (415), sends
- * more content than the API takes (413), sends content or a precondition
- * that does not parse (400), or changes a resource without the
- * precondition the API requires (428). The client fixes the request. A
- * message names the rule and the server's own values, never what the
- * client sent.
+ * The client asks for a representation the resource does not have (406),
+ * sends content of another media type or coding (415), sends more content
+ * than the API takes (413), sends content or a precondition that does not
+ * parse (400), or changes a resource without the precondition the API
+ * requires (428). The client fixes the request. Each carries the status
+ * and the header fields of the answer.
  *
- * Preconditions: built only through the named constructors.
+ * Implemented by the final failures ContentTooLargeException (REST_4502),
+ * MalformedContentException (REST_4503), MalformedPreconditionException
+ * (REST_4506), NotAcceptableException (REST_4500),
+ * PreconditionRequiredException (REST_4504),
+ * UnsupportedContentCodingException (REST_4505),
+ * UnsupportedMediaTypeException (REST_4501). Since 2.0.0 it is an
+ * interface: each failure is its own final class (ADR-006), and a catch of
+ * this name keeps working.
  *
- * Thread-safety: an exception, created per failure.
+ * Preconditions: implemented only by the final exceptions of this
+ * namespace.
+ *
+ * Thread-safety: an interface.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     throw RequestRejectedException::contentTooLarge(1_048_576); // REST_4502, 413
+ *     try { $data = $jsonBody->read($request); } catch (RequestRejectedException $e) { return $problems->of($e); }
  *
- * References: RFC 9110 §15.5.1, §15.5.7, §15.5.14, §15.5.16; RFC 6585 §3;
- * ADR-005.
+ * References: KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006.
+ *
+ * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
  * @api
  */
-final class RequestRejectedException extends ProtocolException implements RestException
-{
-    /** @param array<string, string> $headers */
-    private function __construct(
-        RestCode $code,
-        string $message,
-        public readonly StatusCode $status,
-        public readonly array $headers = [],
-    ) {
-        parent::__construct(errorCode: $code, message: $message);
-    }
-
-    /** @param list<string> $available the media types the resource has */
-    public static function notAcceptable(array $available): self
-    {
-        return new self(
-            code: RestCode::NotAcceptable,
-            message: 'The resource is available as ' . implode(', ', $available) . '; the Accept header allows none of them.',
-            status: StatusCode::NotAcceptable,
-        );
-    }
-
-    /** @param list<string> $accepted the media types the API reads */
-    public static function unsupportedMediaType(array $accepted): self
-    {
-        return new self(
-            code: RestCode::UnsupportedMediaType,
-            message: 'The request content must be ' . implode(' or ', $accepted) . ', in UTF-8.',
-            status: StatusCode::UnsupportedMediaType,
-            headers: ['Accept' => implode(', ', $accepted)],
-        );
-    }
-
-    public static function unsupportedContentCoding(): self
-    {
-        return new self(
-            code: RestCode::UnsupportedContentCoding,
-            message: 'The request content must not be encoded: send it without Content-Encoding.',
-            status: StatusCode::UnsupportedMediaType,
-            headers: ['Accept-Encoding' => 'identity'],
-        );
-    }
-
-    public static function contentTooLarge(int $limit): self
-    {
-        return new self(
-            code: RestCode::ContentTooLarge,
-            message: "The request content is larger than {$limit} bytes.",
-            status: StatusCode::ContentTooLarge,
-        );
-    }
-
-    public static function malformedContent(string $rule): self
-    {
-        return new self(
-            code: RestCode::MalformedContent,
-            message: "The request content {$rule}.",
-            status: StatusCode::BadRequest,
-        );
-    }
-
-    public static function malformedPrecondition(string $field): self
-    {
-        return new self(
-            code: RestCode::MalformedPrecondition,
-            message: "The {$field} header field is not a list of entity tags or \"*\".",
-            status: StatusCode::BadRequest,
-        );
-    }
-
-    public static function preconditionRequired(): self
-    {
-        return new self(
-            code: RestCode::PreconditionRequired,
-            message: 'The request must be conditional to change the resource: send If-Match with the entity tag you hold.',
-            status: StatusCode::PreconditionRequired,
-        );
-    }
-}
+interface RequestRejectedException extends RestException {}

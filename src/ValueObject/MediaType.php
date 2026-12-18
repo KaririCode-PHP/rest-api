@@ -63,7 +63,7 @@ final readonly class MediaType
     public function __construct(string $type, string $subtype, array $parameters = [])
     {
         if (!self::token($type) || !self::token($subtype) || $type === '*' || $subtype === '*') {
-            throw RestConfigurationException::invalidSetting('media type', 'is a type and a subtype that are tokens, not "*"');
+            throw RestConfigurationException::mediaTypeOutOfGrammar();
         }
 
         $this->type = strtolower($type);
@@ -129,7 +129,7 @@ final readonly class MediaType
 
         foreach ($parameters as $name => $value) {
             if (!is_string($name) || !self::token($name) || preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $value) === 1) {
-                throw RestConfigurationException::invalidSetting('media type', 'has parameters named by tokens, with values without control characters');
+                throw RestConfigurationException::mediaTypeParametersOutOfGrammar();
             }
 
             $checked[strtolower($name)] = $value;

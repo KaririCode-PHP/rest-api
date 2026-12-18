@@ -18,8 +18,9 @@ use KaririCode\RestApi\Core\Negotiator;
 use KaririCode\RestApi\Core\Preconditions;
 use KaririCode\RestApi\Core\Responder;
 use KaririCode\RestApi\Enum\Format;
+use KaririCode\RestApi\Exception\MalformedPreconditionException;
+use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
-use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
 use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\EntityTags;
@@ -42,7 +43,8 @@ use Psr\Http\Message\ResponseInterface;
 #[UsesClass(EntityTag::class)]
 #[UsesClass(EntityTags::class)]
 #[UsesClass(HttpDate::class)]
-#[UsesClass(RequestRejectedException::class)]
+#[UsesClass(NotAcceptableException::class)]
+#[UsesClass(MalformedPreconditionException::class)]
 #[UsesClass(PreconditionFailedException::class)]
 #[UsesClass(RestConfigurationException::class)]
 final class ResponderTest extends TestCase
@@ -120,7 +122,7 @@ final class ResponderTest extends TestCase
     #[Test]
     public function aFormatTheClientDoesNotAcceptIs406(): void
     {
-        $this->expectExceptionObject(RequestRejectedException::notAcceptable(['application/hal+json', 'application/vnd.api+json']));
+        $this->expectExceptionObject(NotAcceptableException::noneAccepted(['application/hal+json', 'application/vnd.api+json']));
 
         (new Responder([Format::Hal, Format::JsonApi]))->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'application/json, text/html']), $this->order);
     }
@@ -160,21 +162,21 @@ final class ResponderTest extends TestCase
         self::assertSame('application/vnd.api+json', $response->getHeaderLine('Content-Type'));
     }
 
-    /** @return iterable<string, array{array<array-key, mixed>, string}> */
+    /** @return iterable<string, array{array<array-key, mixed>}> */
     public static function badFormats(): iterable
     {
-        yield 'none' => [[], 'is a list of Format, at least one, each once'];
-        yield 'one twice' => [[Format::Hal, Format::Hal], 'is a list of Format, at least one, each once'];
-        yield 'a map' => [['hal' => Format::Hal], 'is a list of Format, at least one, each once'];
-        yield 'a media type' => [['application/hal+json'], 'is a list of Format'];
+        yield 'none' => [[]];
+        yield 'one twice' => [[Format::Hal, Format::Hal]];
+        yield 'a map' => [['hal' => Format::Hal]];
+        yield 'a media type' => [['application/hal+json']];
     }
 
     /** @param array<array-key, mixed> $formats */
     #[Test]
     #[DataProvider('badFormats')]
-    public function theFormatsAreAListOfFormatEachOnce(array $formats, string $rule): void
+    public function theFormatsAreAListOfFormatEachOnce(array $formats): void
     {
-        $this->expectExceptionObject(RestConfigurationException::invalidSetting('formats', $rule));
+        $this->expectExceptionObject(RestConfigurationException::formatsNotFormats());
 
         // @phpstan-ignore argument.type (the run-time check is the point)
         new Responder($formats);

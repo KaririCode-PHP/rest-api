@@ -47,7 +47,7 @@ final readonly class EntityTag
         public bool $weak = false,
     ) {
         if (preg_match('/\A' . self::OPAQUE . '\z/', $opaque) !== 1) {
-            throw RestConfigurationException::invalidSetting('entity tag', 'holds only "!", "#" to "~" and bytes beyond ASCII, no space, quote or control character');
+            throw RestConfigurationException::entityTagOutOfGrammar();
         }
 
         $this->field = ($weak ? 'W/' : '') . '"' . $opaque . '"';

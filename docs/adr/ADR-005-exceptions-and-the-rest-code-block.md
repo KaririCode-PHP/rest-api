@@ -66,3 +66,12 @@ record, `CODE-BLOCKS.md` of kariricode/exception, one block per package.
   https://github.com/KaririCode-PHP/exception
 - MITRE CWE-209: https://cwe.mitre.org/data/definitions/209.html
 - KaririCode Specification 4.6.0, E-047.
+
+## Amendment (2.0.0, 2026-12-18)
+
+ADR-006 gives each code its own final class. `RequestRejectedException`
+becomes an interface of 4500–4506 with seven final classes;
+`PreconditionFailedException` and `RestConfigurationException` stay final
+classes of one code each, with one named constructor per rule. The block,
+its layout, the families, the statuses and the header fields stay as this
+record decided.

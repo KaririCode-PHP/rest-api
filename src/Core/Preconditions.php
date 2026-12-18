@@ -7,6 +7,7 @@ namespace KaririCode\RestApi\Core;
 use DateTimeInterface;
 use KaririCode\RestApi\Enum\Outcome;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
+use KaririCode\RestApi\Exception\PreconditionRequiredException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\EntityTags;
@@ -87,7 +88,7 @@ final readonly class Preconditions
         match ($this->evaluate(request: $request, current: $current, lastModified: $lastModified)) {
             Outcome::Proceed, Outcome::NotModified => null,
             Outcome::PreconditionFailed => throw PreconditionFailedException::failed(),
-            Outcome::PreconditionRequired => throw RequestRejectedException::preconditionRequired(),
+            Outcome::PreconditionRequired => throw PreconditionRequiredException::ifMatchMissing(),
         };
     }
 

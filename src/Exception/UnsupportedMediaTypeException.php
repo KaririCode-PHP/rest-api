@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\RestApi\Exception;
+
+use KaririCode\Exception\ProtocolException;
+use KaririCode\Http\Enum\StatusCode;
+
+// ── Exception: UnsupportedMediaTypeException ─────────────────────────
+// Request content of a media type the API does not read (code 4501).
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * The request content is of a media type the API does not read. The
+ * message lists the ones it reads, which are the API's own; the answer
+ * carries them in Accept and the status 415 (RFC 9110 §15.5.16).
+ *
+ * One final class per failure (KaririCode Specification 4.8.1 §8.4,
+ * ADR-006): a kariricode/contract Protocol failure, code REST_4501
+ * (RestCode::UnsupportedMediaType). Its private constructor fixes the
+ * code; each named constructor states one rule. It implements
+ * RequestRejectedException, so a catch of that name takes it with the
+ * other failures of its block.
+ *
+ * Preconditions: built only by its named constructors; a message states
+ * the rule and never repeats a value a client supplied (E-047).
+ *
+ * Thread-safety: an exception, created per failure.
+ *
+ * Side effects: none.
+ *
+ * Example:
+ *
+ *     $jsonBody->read($request);   // Content-Type: text/plain: UnsupportedMediaTypeException REST_4501, 415
+ *
+ * References: RFC 9110 §15.5.16; ADR-003; KaririCode Specification 4.8.1
+ * §8.4; ADR-005, ADR-006.
+ *
+ * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
+ *
+ * @api
+ */
+final class UnsupportedMediaTypeException extends ProtocolException implements RequestRejectedException
+{
+    /** The status the answer carries. */
+    public private(set) StatusCode $status = StatusCode::UnsupportedMediaType;
+
+    /** @var array<string, string> the header fields the answer carries */
+    public private(set) array $headers = [];
+
+    /** @var list<string> the media types the API reads */
+    public private(set) array $accepted = [];
+
+    private function __construct(string $message)
+    {
+        parent::__construct(errorCode: RestCode::UnsupportedMediaType, message: $message);
+    }
+
+    /** @param list<string> $accepted the media types the API reads */
+    public static function notAccepted(array $accepted): self
+    {
+        $failure = new self('The request content must be ' . implode(' or ', array_map(self::quote(...), $accepted)) . ', in UTF-8.');
+        $failure->accepted = $accepted;
+        $failure->headers = ['Accept' => implode(', ', $accepted)];
+
+        return $failure;
+    }
+}

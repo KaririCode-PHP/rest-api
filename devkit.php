@@ -34,4 +34,12 @@ return [
             ],
         ],
     ],
+    'performance' => [
+        'benchmarks' => [
+            'rest-api-request' => ['script' => 'tools/quality/lane-request.php'],
+        ],
+        'modes' => ['opcache', 'jit'],
+        'tolerance' => 0.01,
+        'instruction_baseline' => 'tools/quality/devkit-instructions.json',
+    ],
 ];

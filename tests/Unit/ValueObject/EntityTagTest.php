@@ -67,7 +67,7 @@ final class EntityTagTest extends TestCase
     #[DataProvider('badOpaques')]
     public function aCharacterATagCannotHoldIsRefused(string $opaque): void
     {
-        $this->expectExceptionObject(RestConfigurationException::invalidSetting('entity tag', 'holds only "!", "#" to "~" and bytes beyond ASCII, no space, quote or control character'));
+        $this->expectExceptionObject(RestConfigurationException::entityTagOutOfGrammar());
 
         new EntityTag($opaque);
     }

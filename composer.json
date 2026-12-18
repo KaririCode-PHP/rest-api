@@ -35,8 +35,8 @@
         "ext-json": "*",
         "kariricode/contract": "^2.16",
         "kariricode/exception": "^2.1.10",
-        "kariricode/hateoas": "^2.0",
-        "kariricode/http": "^5.0"
+        "kariricode/hateoas": "^3.0",
+        "kariricode/http": "^6.0.1"
     },
     "autoload": {
         "psr-4": {
@@ -64,11 +64,14 @@
                 "version": "5.0",
                 "level": 1
             },
-            "spec": "4.6.0",
-            "error-code-range": "REST 4500–4599"
+            "spec": "4.8.1",
+            "error-code-range": "REST 4500–4599",
+            "providers": [
+                "KaririCode\\RestApi\\Provider\\RestApiServiceProvider"
+            ]
         },
         "branch-alias": {
-            "dev-main": "1.x-dev"
+            "dev-main": "2.x-dev"
         }
     },
     "scripts": {
@@ -79,6 +82,7 @@
         "psalm": "kcode run psalm --no-cache --show-info=false",
         "complexity": "kcode complexity src tools/complexity-baseline.json",
         "perf-audit": "kcode perf:audit",
+        "perf-cachegrind": "kcode --no-docker perf:cachegrind",
         "mutation": [
             "Composer\\Config::disableProcessTimeout",
             "kcode run infection --threads=2 --only-covering-test-cases --no-progress --show-mutations=0"
@@ -110,6 +114,7 @@
         "psalm": "Psalm at errorLevel 1",
         "complexity": "Spec §13 budgets: cyclomatic, nesting, parameters",
         "perf-audit": "Spec §13.3: loops whose cost grows with the square of their array",
+        "perf-cachegrind": "Spec §13.4: the instructions of the rest-api-request lane against tools/quality/devkit-instructions.json (Valgrind)",
         "mutation": "Infection over the unit suite: MSI and covered MSI >= 80",
         "security": "composer audit of the runtime and the toolchain, and a secret scan",
         "sbom": "CycloneDX 1.5 SBOM from composer.lock",

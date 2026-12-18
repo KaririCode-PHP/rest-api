@@ -8,17 +8,23 @@ use KaririCode\Exception\ConfigurationException;
 use KaririCode\Http\Enum\StatusCode;
 
 // ── Exception: RestConfigurationException ────────────────────────────
-// A part of the package set up wrong.
+// A setting of the package out of its rules (code 4570).
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Thrown when the code that sets up a negotiator, a responder, a JSON
- * reader or an entity tag gives it a value out of its rules: no media
- * type to offer, one offered twice, a limit below 1, a media type or an
- * entity tag that does not parse. The application fixes it; an API
- * answers it with 500.
+ * The application set the package up wrong: an entity tag or a media type
+ * out of the grammar, the offered media types or the formats that are not
+ * a list of their type, the limits of JsonBody, or the media types it
+ * reads. The answer is 500, so the problem middleware leaves it to the
+ * application's error handling.
  *
- * Preconditions: built only through the named constructor.
+ * One final class per failure (KaririCode Specification 4.8.1 §8.4,
+ * ADR-006): a kariricode/contract Configuration failure, code REST_4570
+ * (RestCode::InvalidSetting). Its private constructor fixes the code; each
+ * named constructor states one rule.
+ *
+ * Preconditions: built only by its named constructors; a message states
+ * the rule and never repeats a value a client supplied (E-047).
  *
  * Thread-safety: an exception, created per failure.
  *
@@ -26,28 +32,60 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     new JsonBody(maxBytes: 0); // RestConfigurationException 4570
+ *     new MediaType('application', '*');   // RestConfigurationException REST_4570
  *
- * References: ADR-005.
+ * References: RFC 9110 §8.3.1, §8.8.3; ADR-001, ADR-004; KaririCode
+ * Specification 4.8.1 §8.4; ADR-005, ADR-006.
+ *
+ * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
  * @api
  */
 final class RestConfigurationException extends ConfigurationException implements RestException
 {
-    /** @var array<string, string> */
-    public readonly array $headers;
+    /** The status the answer carries. */
+    public private(set) StatusCode $status = StatusCode::InternalServerError;
 
-    public readonly StatusCode $status;
+    /** @var array<string, string> the header fields the answer carries */
+    public private(set) array $headers = [];
 
-    private function __construct(RestCode $code, string $message)
+    private function __construct(string $message)
     {
-        parent::__construct(errorCode: $code, message: $message);
-        $this->status = StatusCode::InternalServerError;
-        $this->headers = [];
+        parent::__construct(errorCode: RestCode::InvalidSetting, message: $message);
     }
 
-    public static function invalidSetting(string $setting, string $rule): self
+    public static function entityTagOutOfGrammar(): self
     {
-        return new self(RestCode::InvalidSetting, "The setting \"{$setting}\" {$rule}.");
+        return new self('An entity tag holds only "!", "#" to "~" and bytes beyond ASCII, no space, quote or control character.');
+    }
+
+    public static function mediaTypeOutOfGrammar(): self
+    {
+        return new self('A media type is a type and a subtype that are tokens, not "*".');
+    }
+
+    public static function mediaTypeParametersOutOfGrammar(): self
+    {
+        return new self('A media type has parameters named by tokens, with values without control characters.');
+    }
+
+    public static function offeredNotMediaTypes(): self
+    {
+        return new self('The offered media types are a list of MediaType, at least one, each type once.');
+    }
+
+    public static function formatsNotFormats(): self
+    {
+        return new self('The formats are a list of Format, at least one, each once.');
+    }
+
+    public static function jsonBodyLimits(): self
+    {
+        return new self('JsonBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.');
+    }
+
+    public static function mediaTypesNotMediaTypes(): self
+    {
+        return new self('The media types JsonBody reads are a list of at least one media type, such as "application/json".');
     }
 }
