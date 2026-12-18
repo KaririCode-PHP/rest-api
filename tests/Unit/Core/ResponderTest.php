@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Tests\Unit\Core;
 
 use DateTimeImmutable;
+use KaririCode\Hateoas\Core\Form\Property;
+use KaririCode\Hateoas\Core\Form\Template;
 use KaririCode\Hateoas\Core\Link\Link;
 use KaririCode\Hateoas\Core\Render\Curie;
 use KaririCode\Hateoas\Core\Render\HalRenderer;
@@ -65,6 +67,7 @@ final class ResponderTest extends TestCase
         yield 'HAL' => ['application/hal+json', 'application/hal+json', '{"total":10.0,"status":"paga","_links":{"self":{"href":"/orders/7"}}}'];
         yield 'JSON:API' => ['application/vnd.api+json', 'application/vnd.api+json', '{"jsonapi":{"version":"1.1"},"data":{"type":"orders","id":"7","attributes":{"total":10.0,"status":"paga"},"links":{"self":"/orders/7"}}}'];
         yield 'plain JSON is the HAL object' => ['application/json', 'application/json', '{"total":10.0,"status":"paga","_links":{"self":{"href":"/orders/7"}}}'];
+        yield 'HAL-FORMS of a resource without forms is HAL' => ['application/prs.hal-forms+json', 'application/hal+json', '{"total":10.0,"status":"paga","_links":{"self":{"href":"/orders/7"}}}'];
     }
 
     #[Test]
@@ -232,6 +235,28 @@ final class ResponderTest extends TestCase
     }
 
     #[Test]
+    public function aResourceWithFormsIsWrittenAsHalFormsWithTheCuriesOfTheRenderer(): void
+    {
+        $responder = new Responder([Format::HalForms], new HalRenderer([new Curie('acme', '/rels/{rel}')]), new HttpFactory(), new HttpFactory());
+        $order = $this->order->withLink(new Link('acme:refund', '/orders/7/refund'))->withTemplate('default', new Template('PATCH', [new Property('status', required: true)]));
+        $request = new ServerRequest('GET', '/orders/7', ['Accept' => 'application/prs.hal-forms+json']);
+
+        foreach ([$responder->ok($request, $order), $responder->created($request, $order, '/orders/7'), $responder->accepted($request, $order, '/jobs/9')] as $response) {
+            self::assertSame('application/prs.hal-forms+json', $response->getHeaderLine('Content-Type'));
+            self::assertSame(
+                '{"total":10.0,"status":"paga","_links":{"self":{"href":"/orders/7"},"acme:refund":{"href":"/orders/7/refund"},"curies":[{"name":"acme","href":"/rels/{rel}","templated":true}]},"_templates":{"default":{"method":"PATCH","properties":[{"name":"status","required":true}]}}}',
+                (string) $response->getBody(),
+            );
+        }
+    }
+
+    #[Test]
+    public function byDefaultTheResponderOffersHalHalFormsJsonApiAndJson(): void
+    {
+        self::assertSame([Format::Hal, Format::HalForms, Format::JsonApi, Format::Json], (new Responder())->formats);
+    }
+
+    #[Test]
     public function theServersOrderOfFormatsDecidesATie(): void
     {
         $response = (new Responder([Format::JsonApi, Format::Hal]))->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'application/hal+json, application/vnd.api+json']), $this->order);
@@ -263,7 +288,7 @@ final class ResponderTest extends TestCase
     public function eachFormatNamesItsMediaType(): void
     {
         self::assertSame(
-            ['application/hal+json', 'application/vnd.api+json', 'application/json'],
+            ['application/hal+json', 'application/prs.hal-forms+json', 'application/vnd.api+json', 'application/json'],
             array_map(static fn(Format $format): string => $format->mediaType()->essence, Format::cases()),
         );
     }

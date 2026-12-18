@@ -8,7 +8,7 @@
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
 [![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
-The HTTP conventions of a REST API on PHP 8.4: content negotiation, HAL and JSON:API responses with entity tags, conditional requests, JSON request content within limits, and problem details for the statuses they answer.
+The HTTP conventions of a REST API on PHP 8.4: content negotiation, HAL, HAL-FORMS and JSON:API responses with entity tags, conditional requests, JSON and JSON:API request content within limits, and problem details for the statuses they answer.
 
 A REST handler does the same things around its own work every time: it
 chooses the representation the client accepts, marks it with a validator,
@@ -50,21 +50,23 @@ own status, as RFC 9457 problem details.
 
 ## Overview
 
-- **Parts a handler calls.** `Responder`, `JsonBody`, `Preconditions`,
-  `Negotiator` and `RestProblemMiddleware`; no routing, no controllers, no
+- **Parts a handler calls.** `Responder`, `JsonBody`, `JsonApiBody`,
+  `Preconditions`, `Negotiator` and `RestProblemMiddleware`; no routing, no controllers, no
   persistence. A handler stays a PSR-15 handler and shows what it does
   ([ADR-001](docs/adr/ADR-001-the-conventions-as-parts-a-handler-calls.md)).
 - **Content negotiation by RFC 9110.** The most specific range of the
   Accept header gives each type its weight; a broken header is disregarded,
   never fatal; nothing acceptable is 406, naming what the resource has
   ([ADR-002](docs/adr/ADR-002-content-negotiation-by-rfc-9110.md)).
-- **HAL, JSON:API and JSON.** `Responder` writes a kariricode/hateoas
+- **HAL, HAL-FORMS, JSON:API and JSON.** `Responder` writes a kariricode/hateoas
   `Resource` in the negotiated format, with `Content-Type`, `Vary: Accept`,
   a strong `ETag` of the content and the `Cache-Control` of a
   `CachePolicy`; 201, 202 with the monitor of work still running, and 204
   ([ADR-008](docs/adr/ADR-008-cache-policy-and-the-other-successes.md)).
   JSON:API's `ext` and `profile` parameters are read as JSON:API 1.1 asks
-  ([ADR-009](docs/adr/ADR-009-json-api-media-type-parameters.md)).
+  ([ADR-009](docs/adr/ADR-009-json-api-media-type-parameters.md)). A
+  representation with forms tells the client, in HAL-FORMS, how to send a
+  change ([ADR-012](docs/adr/ADR-012-hal-forms-and-json-api-request-documents.md)).
 - **Conditional requests.** `Preconditions` evaluates If-Match,
   If-None-Match, If-Modified-Since and If-Unmodified-Since in the order of
   RFC 9110 §13.2.2, and can require one for every change (428), so no
@@ -72,7 +74,9 @@ own status, as RFC 9457 problem details.
   ([ADR-003](docs/adr/ADR-003-preconditions-and-content-are-read-strictly.md)).
 - **JSON content within limits.** `JsonBody` checks the media type, the
   charset and the coding, counts the bytes it reads whatever
-  Content-Length says, and limits the depth.
+  Content-Length says, and limits the depth. `JsonApiBody` reads a JSON:API
+  document the same way, into the resources it holds
+  ([ADR-012](docs/adr/ADR-012-hal-forms-and-json-api-request-documents.md)).
 - **PATCH.** `PatchBody` applies a JSON Merge Patch (RFC 7396) or a JSON
   Patch (RFC 6902) to the resource, with the statuses of RFC 5789: 415
   with Accept-Patch, 400, 409, 422
@@ -89,7 +93,8 @@ own status, as RFC 9457 problem details.
 ## Requirements
 
 PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17),
-`kariricode/hateoas` ^3.0 (the representations), `kariricode/exception`
+`kariricode/hateoas` ^3.1 (the representations, their forms and the
+JSON:API reader), `kariricode/exception`
 ^2.1.10 (the family bases and the REST block of codes, which 2.1.10
 registers) and `kariricode/contract` ^2.16 (the service provider)
 ([ADR-004](docs/adr/ADR-004-dependencies-and-the-formats.md)).
@@ -169,8 +174,8 @@ Content-Type field, and returns null for one out of the grammar.
 
 ## Responses
 
-`Responder` negotiates among its formats (by default HAL, JSON:API and
-JSON, in that order), renders the resource or collection with
+`Responder` negotiates among its formats (by default HAL, HAL-FORMS,
+JSON:API and JSON, in that order), renders the resource or collection with
 kariricode/hateoas, and writes `Content-Type`, `Vary: Accept`, a strong
 `ETag` of the content and, when the handler gives the date of the last
 change, `Last-Modified`:
@@ -239,6 +244,38 @@ echo $responder->noContent()->getStatusCode(), "\n";
 // 204
 ```
 
+### Forms
+
+A resource tells the client how to send a change with a form: the method,
+the content type and the fields, with their rules. A client that prefers
+`application/prs.hal-forms+json` receives them as HAL-FORMS `_templates`;
+a representation without forms is written as HAL, under
+`application/hal+json`, since a HAL-FORMS document must have them
+([ADR-012](docs/adr/ADR-012-hal-forms-and-json-api-request-documents.md)):
+
+```php
+use KaririCode\Hateoas\Core\Form\Property;
+use KaririCode\Hateoas\Core\Form\Template;
+use KaririCode\Hateoas\Core\Link\Link;
+use KaririCode\Hateoas\Core\Resource\Resource;
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\Responder;
+
+$responder = new Responder();
+$request = new ServerRequest('GET', '/orders/7', ['Accept' => 'application/prs.hal-forms+json']);
+$order = (new Resource(['total' => 120.5, 'status' => 'open'], [new Link('self', '/orders/7')]))
+    ->withTemplate('default', new Template('PATCH', [new Property('status', required: true)]));
+
+$response = $responder->ok($request, $order);
+echo $response->getHeaderLine('Content-Type'), "\n";
+// application/prs.hal-forms+json
+echo $response->getBody(), "\n";
+// {"total":120.5,"status":"open","_links":{"self":{"href":"/orders/7"}},"_templates":{"default":{"method":"PATCH","properties":[{"name":"status","required":true}]}}}
+
+echo $responder->ok($request, new Resource(['total' => 120.5], [new Link('self', '/orders/7')]))->getHeaderLine('Content-Type'), "\n";
+// application/hal+json
+```
+
 ## Request content
 
 `JsonBody` reads the content of a request as a JSON object or array:
@@ -279,6 +316,34 @@ parameter but `ext` and `profile`, and no extension, since the package
 applies none: anything else is 415 with `Accept: application/vnd.api+json`
 (JSON:API 1.1). On the Accept side, a JSON:API profile the server does not
 apply is ignored, and an extension makes the instance unacceptable.
+
+`JsonApiBody` reads a JSON:API document into the resources it holds, as
+kariricode/hateoas's `JsonApiReader` reads them: `resource()` the one
+resource object of a POST or a PATCH, with its attributes as state and
+its relationships as embedded resources, `resources()` a list:
+
+```php
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\Http\Core\Message\Stream;
+use KaririCode\RestApi\Core\JsonApiBody;
+
+$request = (new ServerRequest('POST', '/orders', ['Content-Type' => 'application/vnd.api+json']))
+    ->withBody(Stream::fromString('{"data":{"type":"orders","attributes":{"total":120.5},"relationships":{"customer":{"data":{"type":"customers","id":"3"}}}}}'));
+
+$order = (new JsonApiBody())->resource($request);
+echo $order->type, ' ', $order->state['total'], "\n";
+// orders 120.5
+var_dump(array_keys($order->embedded));
+// array(1) { [0]=> string(8) "customer" }: the relationship, as the resource it identifies
+```
+
+The media type must be `application/vnd.api+json`, with the parameters
+above; the coding and the limits are those of `JsonBody` (415, 413, 400).
+A document out of the rules of JSON:API, such as a resource object
+without a type, is kariricode/hateoas's HA_4445, of the Protocol family,
+which kariricode/http's `ProblemDetailsMiddleware` answers with 400. The
+handler compares the resource object's type and, for a PATCH, its id with
+the endpoint, and answers 409 when they differ, as JSON:API 1.1 asks.
 
 ## Patches
 
@@ -493,7 +558,7 @@ $container->register(new RestApiServiceProvider(
 ```
 
 It binds `Responder`, `JsonBody`, `Preconditions`, `RestProblemMiddleware`,
-`PatchBody` and `RequestPageLinks` as instances. `composer.json` declares it under
+`PatchBody`, `JsonApiBody` and `RequestPageLinks` as instances. `composer.json` declares it under
 `extra.kariricode.providers`, so kariricode/framework 6.1 boots it with
 the defaults when the package is installed; an application that builds it
 with its own parts, as above, passes that instance, which takes the place
@@ -504,8 +569,11 @@ of the declared class.
 - `Responder::ok()` renders the representation to hash it, so a 304 costs
   the rendering; a handler that knows the version of a resource cheaply
   evaluates `Preconditions` with that tag first.
-- The formats are those of kariricode/hateoas: HAL, JSON:API and JSON; no
-  JSON:API extension is applied.
+- The formats are those of kariricode/hateoas: HAL, HAL-FORMS, JSON:API
+  and JSON; no JSON:API extension is applied. A client that asks only for
+  HAL-FORMS, of a representation without forms, receives HAL.
+- `JsonApiBody` does not compare a resource object with the route; the
+  handler does, and answers 409.
 - A patched resource is held as PHP arrays: an object whose member names
   are 0 to n-1 in order reads as an array, and the empty array as an
   object.
@@ -520,13 +588,13 @@ with their reasons.
 
 | Path | Files | Role |
 |---|---|---|
-| `src/Core` | 9 | `Negotiator`, `Responder`, `JsonBody`, `PatchBody`, `Preconditions`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
+| `src/Core` | 10 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
 | `src/ValueObject` | 5 | `MediaType`, `EntityTag`, `CachePolicy`, and `MediaRange` and `EntityTags` (`@internal`) |
 | `src/Enum` | 3 | `Format`, `PatchFormat`, `Outcome` |
 | `src/Exception` | 15 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and twelve final exceptions, one per code |
 | `src/Integration/Http` | 4 | `RestProblemMiddleware`, `RequestPageLinks`, `DeprecationMiddleware`, `ApiCatalog` |
 | `src/Provider` | 1 | `RestApiServiceProvider` |
-| `tests` | 21 | Unit, Conformance |
+| `tests` | 22 | Unit, Conformance |
 
 Details: [docs/README.md](docs/README.md). Quality gates and measured
 results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
@@ -537,11 +605,12 @@ package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
 
 ```text
 request ─▶ RestProblemMiddleware ─▶ handler ─┬─ JsonBody ─▶ array
-  (kariricode/http PSR-7, PSR-15)            ├─ PatchBody(array) ─▶ array · 400 / 409 / 415 / 422
+  (kariricode/http PSR-7, PSR-15)            ├─ JsonApiBody ─▶ Resource · 400 / 413 / 415
+                                             ├─ PatchBody(array) ─▶ array · 400 / 409 / 415 / 422
                                              ├─ Preconditions ─▶ 412 / 428
                                              └─ Responder(Resource) ─▶ 200 / 201 / 202 / 204 / 304 / 406
                                                   ├─ Negotiator(Accept) ─▶ Format
-                                                  └─ kariricode/hateoas ─▶ HAL, JSON:API, JSON
+                                                  └─ kariricode/hateoas ─▶ HAL, HAL-FORMS, JSON:API, JSON
 kariricode/exception ^2.1.10   family bases · Failure · REST 4500–4599
 ```
 
@@ -611,15 +680,16 @@ measured on the CI run of the revision, is
 The documents it follows, and their editions: RFC 9110 (HTTP Semantics),
 RFC 9111 (caching), RFC 6585 (428), RFC 9457 (problem details), RFC 8259
 (JSON), RFC 6839 (`+json`), RFC 5789 (PATCH), RFC 7396 (JSON Merge Patch),
-RFC 6902 and RFC 6901 (JSON Patch, JSON Pointer), JSON:API 1.1 (`ext` and
-`profile`), RFC 9745 and RFC 8594 (Deprecation, Sunset), and RFC 9727,
+RFC 6902 and RFC 6901 (JSON Patch, JSON Pointer), JSON:API 1.1 (`ext`,
+`profile` and request documents), HAL-FORMS (working draft, September
+2025), RFC 9745 and RFC 8594 (Deprecation, Sunset), and RFC 9727,
 RFC 9264 and RFC 8631 (the API catalog) ([SPEC-001 §1](docs/spec/SPEC-001-rest-api.md#1-scope)). The
 ASVS 5.0 requirements the package touches, with the tests behind them:
 [SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
 ## Compatibility
 
-The 31 `@api` types are covered: within 2.x, a release does not remove or
+The 32 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
 (KaririCode Specification 4.8 §32.3). The promise also covers the codes of

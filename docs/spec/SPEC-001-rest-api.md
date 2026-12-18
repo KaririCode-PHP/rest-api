@@ -1,8 +1,8 @@
-# SPEC-001 — kariricode/rest-api 2.1.0
+# SPEC-001 — kariricode/rest-api 2.2.0
 
 **Status:** Accepted
 **Date:** 2026-12-18 (first written 2026-12-17; 2.1.0 adds §5.1 and the
-rules of ADR-008 to ADR-011)
+rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012)
 **Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
@@ -23,7 +23,8 @@ as problem details. It follows these editions:
 | RFC 9457, Problem Details for HTTP APIs | July 2023 | the error document |
 | RFC 8259, JSON | December 2017 | request content |
 | RFC 6839 | January 2013 | the `+json` structured syntax suffix |
-| draft-kelly-json-hal-11; JSON:API | October 2023; 1.1 | the formats, written by kariricode/hateoas; JSON:API's `ext` and `profile` |
+| draft-kelly-json-hal-11; JSON:API | October 2023; 1.1 | the formats, written by kariricode/hateoas; JSON:API's `ext` and `profile`, and its request documents |
+| HAL-FORMS | working draft, last updated September 2025 | the forms of a representation (`application/prs.hal-forms+json`) |
 | RFC 9111, HTTP Caching | June 2022 | the cache policy |
 | RFC 5789; RFC 7396; RFC 6902; RFC 6901 | March 2010; October 2014; April 2013; April 2013 | PATCH, JSON Merge Patch, JSON Patch, JSON Pointer |
 | RFC 9745; RFC 8594 | March 2025; May 2019 | Deprecation, Sunset |
@@ -40,6 +41,7 @@ write (ADR-001).
 | `Core\Negotiator` | `@api` | proactive negotiation over the offered media types |
 | `Core\Responder` | `@api` | 200, 304, 201 or 202, negotiated, with Content-Type, Vary, ETag, Last-Modified and Cache-Control; 204 |
 | `Core\JsonBody` | `@api` | the content of a request as a JSON object or array |
+| `Core\JsonApiBody` | `@api` | the content of a request as a JSON:API document, read into resources |
 | `Core\PatchBody` | `@api` | the patch document of a PATCH, applied to the resource |
 | `Core\Content`, `Core\JsonPatch` | `@internal` | the reading JsonBody and PatchBody share; the operations of JSON Patch |
 | `Core\Preconditions` | `@api` | the preconditions of a request: evaluated, or asserted |
@@ -48,7 +50,7 @@ write (ADR-001).
 | `ValueObject\EntityTag` | `@api` | an entity tag, strong or weak |
 | `ValueObject\CachePolicy` | `@api` | the Cache-Control a response carries |
 | `ValueObject\MediaRange`, `ValueObject\EntityTags` | `@internal` | a range of Accept; the tags of If-Match and If-None-Match |
-| `Enum\Format` | `@api` | HAL, JSON:API and JSON, by their media types |
+| `Enum\Format` | `@api` | HAL, HAL-FORMS, JSON:API and JSON, by their media types |
 | `Enum\Outcome` | `@api` | what the preconditions decide |
 | `Enum\PatchFormat` | `@api` | JSON Merge Patch and JSON Patch, by their media types |
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
@@ -97,8 +99,8 @@ state. Settings are checked in the constructors (SpecConformanceTest).
 ## 4. Responses
 
 - `Responder` offers the formats it is given, in its order of preference:
-  by default HAL, JSON:API and JSON. A format MUST be a `Format`, each
-  once, at least one (4570) (ResponderTest).
+  by default HAL, HAL-FORMS, JSON:API and JSON. A format MUST be a
+  `Format`, each once, at least one (4570) (ResponderTest).
 - `ok()` and `created()` MUST write the negotiated format as
   `Content-Type`, `Vary: Accept`, and an `ETag`, strong, of the content
   written. `ok()` writes `Last-Modified` as an IMF-fixdate when the handler
@@ -123,6 +125,12 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   write 204 without content, with the ETag when given (ResponderTest).
 - `Format::Json` writes the HAL object under `application/json`
   (ResponderTest).
+- `Format::HalForms` MUST write the representation with its forms as
+  HAL-FORMS, `_templates` at the root, with the curies of the responder's
+  HAL renderer, under `application/prs.hal-forms+json`; a resource or a
+  collection without forms MUST be written as HAL under
+  `application/hal+json`, the ETag and Vary being those of what is
+  written (RFC 9110 §12.5.1) (ADR-012) (ResponderTest).
 
 ## 5. Request content
 
@@ -172,6 +180,24 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   formats and limits MUST be a list of `PatchFormat`, at least one, each
   once, and limits as `JsonBody`'s (4570) (PatchBodyTest).
 
+## 5.2. JSON:API documents
+
+- `JsonApiBody` MUST read the content as `JsonBody` does, within its
+  `maxBytes` and `maxDepth` (1 MiB and 64 by default; 1 or more, the
+  depth at most 512, else 4570): a content coding is 415 (4505), content
+  beyond the limit 413 (4502), content that is not a JSON object or array
+  within the depth 400 (4503) (JsonApiBodyTest).
+- The Content-Type MUST be `application/vnd.api+json`, compared without
+  case; anything else, an absent field and another `+json` type
+  included, is 415 with `Accept: application/vnd.api+json` (4501). A
+  parameter other than `ext` and `profile`, or an `ext` that names an
+  extension, is 415 (4501); a profile is ignored (ADR-009)
+  (JsonApiBodyTest).
+- `resource()` MUST give the one resource object of the primary data, and
+  `resources()` the resource objects of an array, as kariricode/hateoas's
+  `JsonApiReader` reads them; a document that does not read is the
+  reader's HA_4445, unchanged (ADR-012) (JsonApiBodyTest).
+
 ## 6. Conditional requests
 
 - An entity tag MUST hold only `!`, `#` to `~` and bytes beyond ASCII
@@ -213,8 +239,9 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   `PageLinks` on the request's path, `/` when empty, keeping its query
   (RequestPageLinksTest).
 - `RestApiServiceProvider` MUST bind the responder, the JSON reader, the
-  preconditions, the problem middleware and the patch reader it is given,
-  and a `RequestPageLinks`, as instances (RestApiServiceProviderTest).
+  preconditions, the problem middleware, the patch reader and the JSON:API
+  reader it is given, and a `RequestPageLinks`, as instances
+  (RestApiServiceProviderTest).
 - `DeprecationMiddleware` MUST write `Deprecation: @<seconds>` on the
   response the handler returns, `Sunset` as an IMF-fixdate when given, and
   add a Link with `rel="deprecation"` to the policy when given, after the
@@ -244,9 +271,14 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 
 - **304 after rendering.** `Responder::ok()` builds the content to hash it;
   a handler that knows a version cheaply evaluates `Preconditions` first.
-- **One format family.** HAL, JSON:API and JSON; a format outside
-  kariricode/hateoas is not offered, and no JSON:API extension is applied
-  (ADR-009).
+- **One format family.** HAL, HAL-FORMS, JSON:API and JSON; a format
+  outside kariricode/hateoas is not offered, and no JSON:API extension is
+  applied (ADR-009).
+- **HAL for a representation without forms.** A client that asks only for
+  HAL-FORMS receives HAL, not 406 (ADR-012).
+- **The route is the handler's.** `JsonApiBody` does not compare a
+  resource object's type or id with the endpoint; the handler answers 409
+  when they differ (ADR-012).
 - **PHP arrays for JSON.** A patched resource is held as associative
   arrays: an object whose member names are 0 to n-1 in order reads as an
   array, and the empty array as an object (ADR-010).

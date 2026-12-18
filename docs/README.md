@@ -13,13 +13,17 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
        ▼
    handler
        ├─ JsonBody: media type, charset, coding, bytes read, depth       ADR-003
+       ├─ JsonApiBody: a JSON:API document ─▶ Resource                   ADR-012
+       ├─ PatchBody: JSON Merge Patch, JSON Patch                         ADR-010
        ├─ Preconditions: If-Match, If-None-Match, the dates, 428          ADR-003
        │      EntityTag, EntityTags (@internal), HttpDate (@internal)
        └─ Responder(Resource | ResourceCollection)                        ADR-004
               ├─ Negotiator: Accept ─▶ MediaType                          ADR-002
               │      AcceptHeader, MediaRange (@internal)
-              ├─ kariricode/hateoas: HAL, JSON:API, JSON
-              └─ 200 / 201 / 304 with Content-Type, Vary, ETag, Last-Modified
+              ├─ kariricode/hateoas: HAL, HAL-FORMS, JSON:API, JSON       ADR-012
+              └─ 200 / 201 / 202 / 204 / 304 with Content-Type, Vary,     ADR-008
+                 ETag, Last-Modified, Cache-Control
+   DeprecationMiddleware, ApiCatalog: Deprecation, Sunset, the catalog  ADR-011
    errors → RestException: a final class per code, status, headers   ADR-005, 006
 ```
 
@@ -34,6 +38,11 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 | [ADR-005](adr/ADR-005-exceptions-and-the-rest-code-block.md) | Which family each exception belongs to, how its status travels, and how the REST block is laid out |
 | [ADR-006](adr/ADR-006-one-class-per-failure.md) | Why each code has its own final class, with one named constructor per rule |
 | [ADR-007](adr/ADR-007-the-request-lane.md) | How the instructions of a handler's requests are kept |
+| [ADR-008](adr/ADR-008-cache-policy-and-the-other-successes.md) | How a response is labelled for caches, and when it is 202 or 204 |
+| [ADR-009](adr/ADR-009-json-api-media-type-parameters.md) | How JSON:API's `ext` and `profile` are read, in Accept and in Content-Type |
+| [ADR-010](adr/ADR-010-patch-documents.md) | How a PATCH is read and applied, and with which statuses |
+| [ADR-011](adr/ADR-011-deprecation-and-the-api-catalog.md) | How a deprecation is announced, and how a client finds the APIs of a host |
+| [ADR-012](adr/ADR-012-hal-forms-and-json-api-request-documents.md) | How a representation tells the client how to send a change, and how a JSON:API document is read |
 | [SPEC-001](spec/SPEC-001-rest-api.md) | Normative behaviour: the types, negotiation, responses, content, preconditions, problem details and the known limits |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
@@ -54,12 +63,12 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 ```text
 kariricode-rest-api/
 ├── src/                     the roles of Specification §31
-│   ├── Core/                Negotiator, Responder, JsonBody, Preconditions, AcceptHeader and HttpDate (@internal)
-│   ├── ValueObject/         MediaType, EntityTag, MediaRange and EntityTags (@internal)
-│   ├── Enum/                Format, Outcome
-│   ├── Exception/           RestCode, RestException and three exceptions
+│   ├── Core/                Negotiator, Responder, JsonBody, JsonApiBody, PatchBody, Preconditions; AcceptHeader, HttpDate, Content and JsonPatch (@internal)
+│   ├── ValueObject/         MediaType, EntityTag, CachePolicy; MediaRange and EntityTags (@internal)
+│   ├── Enum/                Format, PatchFormat, Outcome
+│   ├── Exception/           RestCode, RestException, RequestRejectedException and twelve final exceptions
 │   ├── Integration/
-│   │   └── Http/            RestProblemMiddleware, RequestPageLinks
+│   │   └── Http/            RestProblemMiddleware, RequestPageLinks, DeprecationMiddleware, ApiCatalog
 │   └── Provider/            RestApiServiceProvider
 ├── tests/
 │   ├── Unit/                each part, the exceptions, the middleware, the provider

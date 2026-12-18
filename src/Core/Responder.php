@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Core;
 
 use DateTimeInterface;
+use KaririCode\Hateoas\Core\Render\HalFormsRenderer;
 use KaririCode\Hateoas\Core\Render\HalRenderer;
 use KaririCode\Hateoas\Core\Render\JsonApiRenderer;
 use KaririCode\Hateoas\Core\Resource\Resource;
@@ -31,7 +32,9 @@ use Psr\Http\Message\StreamFactoryInterface;
 
 /**
  * Negotiates the format from the Accept header, renders the resource with
- * kariricode/hateoas, and writes the response: `Content-Type`, `Vary:
+ * kariricode/hateoas (HAL; HAL-FORMS with the forms of the resource, under
+ * the HAL media type when it has none; JSON:API; JSON), and writes the
+ * response: `Content-Type`, `Vary:
  * Accept`, a strong `ETag` of the content and, when the handler gives
  * them, `Last-Modified` and the `Cache-Control` of a CachePolicy. For a
  * GET or a HEAD, `ok()` evaluates the preconditions of the request against
@@ -57,7 +60,7 @@ use Psr\Http\Message\StreamFactoryInterface;
  *
  * References: RFC 9110 §8.7, §8.8.2, §8.8.3, §10.2.3, §12.1, §12.5.5,
  * §13.2.2, §15.3.2, §15.3.3, §15.3.5, §15.4.5; RFC 9111 §5.2; ADR-003;
- * ADR-004; ADR-008.
+ * ADR-004; ADR-008; ADR-012.
  *
  * @api
  */
@@ -67,13 +70,15 @@ final readonly class Responder
 
     private Negotiator $negotiator;
 
+    private HalFormsRenderer $halForms;
+
     /**
      * @param list<Format> $formats in the order the server prefers them
      *
      * @throws RestConfigurationException 4570 for no format, a format given twice, or something else than Format
      */
     public function __construct(
-        public array $formats = [Format::Hal, Format::JsonApi, Format::Json],
+        public array $formats = [Format::Hal, Format::HalForms, Format::JsonApi, Format::Json],
         private HalRenderer $hal = new HalRenderer(),
         private ResponseFactoryInterface $responses = new HttpFactory(),
         private StreamFactoryInterface $streams = new HttpFactory(),
@@ -89,6 +94,7 @@ final readonly class Responder
         }
 
         $this->negotiator = new Negotiator($offered);
+        $this->halForms = new HalFormsRenderer($this->hal);
     }
 
     /**
@@ -111,7 +117,7 @@ final readonly class Responder
                 ->withHeader('ETag', $tag->field)
                 ->withHeader('Vary', 'Accept'),
             Outcome::PreconditionFailed => throw PreconditionFailedException::failed(),
-            default => self::dated(response: $this->write(status: StatusCode::Ok, format: $format, content: $content), lastModified: $lastModified),
+            default => self::dated(response: $this->write(status: StatusCode::Ok, type: $this->type(format: $format, representation: $representation), content: $content), lastModified: $lastModified),
         };
 
         return self::cached(response: $response, cache: $cache);
@@ -126,7 +132,7 @@ final readonly class Responder
     {
         $format = $this->format($request);
         $content = $this->content(format: $format, representation: $resource);
-        $response = $this->write(status: StatusCode::Created, format: $format, content: $content)->withHeader('Location', $location);
+        $response = $this->write(status: StatusCode::Created, type: $this->type(format: $format, representation: $resource), content: $content)->withHeader('Location', $location);
 
         return self::cached(response: $response, cache: $cache);
     }
@@ -148,7 +154,7 @@ final readonly class Responder
         }
 
         $format = $this->format($request);
-        $response = $this->write(status: StatusCode::Accepted, format: $format, content: $this->content(format: $format, representation: $status))
+        $response = $this->write(status: StatusCode::Accepted, type: $this->type(format: $format, representation: $status), content: $this->content(format: $format, representation: $status))
             ->withHeader('Location', $monitor)
             ->withHeader('Content-Location', $monitor);
 
@@ -185,9 +191,23 @@ final readonly class Responder
 
     private function content(Format $format, Resource|ResourceCollection $representation): string
     {
-        $document = $format === Format::JsonApi ? (new JsonApiRenderer())->render($representation) : $this->hal->render($representation);
+        $document = match ($format) {
+            Format::JsonApi => (new JsonApiRenderer())->render($representation),
+            Format::HalForms => $this->halForms->render($representation),
+            default => $this->hal->render($representation),
+        };
 
         return json_encode($document, self::JSON);
+    }
+
+    /**
+     * The Content-Type of the format: HAL for a representation without
+     * forms when HAL-FORMS was asked for, since HAL-FORMS requires
+     * `_templates` and a client ignores a HAL-FORMS document without it.
+     */
+    private function type(Format $format, Resource|ResourceCollection $representation): string
+    {
+        return $format === Format::HalForms ? $this->halForms->mediaType($representation) : $format->value;
     }
 
     private static function dated(ResponseInterface $response, ?DateTimeInterface $lastModified): ResponseInterface
@@ -200,10 +220,10 @@ final readonly class Responder
         return $cache === null ? $response : $response->withHeader('Cache-Control', $cache->field);
     }
 
-    private function write(StatusCode $status, Format $format, string $content): ResponseInterface
+    private function write(StatusCode $status, string $type, string $content): ResponseInterface
     {
         return $this->responses->createResponse($status->code())
-            ->withHeader('Content-Type', $format->value)
+            ->withHeader('Content-Type', $type)
             ->withHeader('Vary', 'Accept')
             ->withHeader('ETag', EntityTag::ofContent($content)->field)
             ->withBody($this->streams->createStream($content));

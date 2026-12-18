@@ -57,9 +57,9 @@ final class SpecConformanceTest extends TestCase
     private const array IMPORTS = [
         'KaririCode\\Contract' => ['Provider/'],
         'KaririCode\\Exception' => ['Exception/', 'Integration/Http/RestProblemMiddleware.php'],
-        'KaririCode\\Hateoas' => ['Core/Responder.php', 'Integration/Http/ApiCatalog.php', 'Integration/Http/DeprecationMiddleware.php', 'Integration/Http/RequestPageLinks.php'],
+        'KaririCode\\Hateoas' => ['Core/JsonApiBody.php', 'Core/Responder.php', 'Integration/Http/ApiCatalog.php', 'Integration/Http/DeprecationMiddleware.php', 'Integration/Http/RequestPageLinks.php'],
         'KaririCode\\Http' => ['Core/Responder.php', 'Exception/', 'Integration/Http/'],
-        'Psr\\Http' => ['Core/Content.php', 'Core/JsonBody.php', 'Core/PatchBody.php', 'Core/Preconditions.php', 'Core/Responder.php', 'Integration/Http/'],
+        'Psr\\Http' => ['Core/Content.php', 'Core/JsonApiBody.php', 'Core/JsonBody.php', 'Core/PatchBody.php', 'Core/Preconditions.php', 'Core/Responder.php', 'Integration/Http/'],
     ];
 
     private const array ADR_SECTIONS = ['Context', 'Decision', 'Consequences', 'Alternatives Considered', 'References'];
@@ -94,7 +94,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(37, self::types(), 'src/ holds the 37 types of SPEC-001 §2');
+        self::assertCount(38, self::types(), 'src/ holds the 38 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -516,7 +516,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(11, $adrs);
+        self::assertCount(12, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -534,7 +534,7 @@ final class SpecConformanceTest extends TestCase
         $composer = self::composer();
 
         self::assertSame(
-            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^2.1.10', 'kariricode/hateoas' => '^3.0', 'kariricode/http' => '^6.0.1'],
+            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^2.1.10', 'kariricode/hateoas' => '^3.1', 'kariricode/http' => '^6.0.1'],
             self::at($composer, 'require'),
             'ADR-004: PSR-7 and PSR-15 through kariricode/http, the representations of kariricode/hateoas, the service provider of kariricode/contract, and the families and the REST block of kariricode/exception 2.1.10 (ADR-005)',
         );
