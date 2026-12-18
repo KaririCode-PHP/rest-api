@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c43cd1ec9105204fc3af5c2c6f71b64a",
+    "content-hash": "059e303765f44c570863389064d7a68c",
     "packages": [
         {
             "name": "kariricode/contract",
@@ -145,16 +145,16 @@
         },
         {
             "name": "kariricode/hateoas",
-            "version": "v3.0.0",
+            "version": "v3.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/KaririCode-PHP/hateoas.git",
-                "reference": "bdd847c20e11b879abec74a2b826a134b4e33f55"
+                "reference": "fb54e73dc59bd93a1cd7ed1408cb70ef4f20c909"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/KaririCode-PHP/hateoas/zipball/bdd847c20e11b879abec74a2b826a134b4e33f55",
-                "reference": "bdd847c20e11b879abec74a2b826a134b4e33f55",
+                "url": "https://api.github.com/repos/KaririCode-PHP/hateoas/zipball/fb54e73dc59bd93a1cd7ed1408cb70ef4f20c909",
+                "reference": "fb54e73dc59bd93a1cd7ed1408cb70ef4f20c909",
                 "shasum": ""
             },
             "require": {
@@ -203,13 +203,14 @@
                     "role": "Lead Architect"
                 }
             ],
-            "description": "Hypermedia for REST APIs on KaririCode: links with RFC 6570 URI templates, resources and collections, and page links, rendered as HAL, as JSON:API documents or as an RFC 8288 Link header, from values that cannot be built wrong.",
+            "description": "Hypermedia for REST APIs on KaririCode: links with RFC 6570 URI templates, resources, collections and forms, and page links, rendered as HAL, HAL-FORMS, JSON:API documents or an RFC 8288 Link header, from values that cannot be built wrong; JSON:API documents read back into resources.",
             "homepage": "https://github.com/KaririCode-PHP/hateoas",
             "keywords": [
                 "HATEOAS",
                 "JSON-API",
                 "KaririCode",
                 "hal",
+                "hal-forms",
                 "hypermedia",
                 "pagination",
                 "rest-api",
@@ -223,7 +224,7 @@
                 "security": "https://github.com/KaririCode-PHP/hateoas/security/policy",
                 "source": "https://github.com/KaririCode-PHP/hateoas"
             },
-            "time": "2026-12-18T07:18:49+00:00"
+            "time": "2026-12-18T14:59:59+00:00"
         },
         {
             "name": "kariricode/http",
