@@ -33,14 +33,17 @@ none returns to the client or to a log. It defends these things:
 | A lost update: a change made against a version the client no longer holds | If-Match compares strongly against the current tag; with `requireForUnsafe`, every PUT, PATCH and DELETE must carry a precondition (REST_4520, REST_4504) |
 | A precondition read wrong lets a change through | a malformed If-Match or If-None-Match is refused, never disregarded (REST_4506) |
 | Large integers rounded into other identifiers | integers beyond PHP's range are read as strings |
+| A JSON:API document whose members break its rules: an attribute named `id`, linkage that is not resource identifiers | `JsonApiBody` reads within the limits above and passes the document to kariricode/hateoas's `JsonApiReader`, which refuses it whole (HA_4445, 400) (SPEC-001 §5.2) |
 | The client's input in an error, a response or a log | messages name the rule and the server's own values (E-047); a Conflict shows its family's text through `Failure` (CWE-209) |
 
 Out of scope, by design:
 
 - Authentication, authorization and rate limits: the application's
   middleware and handlers decide who may do what.
-- The business rules of the content: `JsonBody` checks its structure;
-  kariricode/validator or the handler checks its values.
+- The business rules of the content: `JsonBody` and `JsonApiBody` check
+  its structure; kariricode/validator or the handler checks its values,
+  and the handler checks that a JSON:API resource object is of the type
+  and id of its endpoint.
 - The size of the request before PHP reads it: the web server's limits
   (such as `post_max_size` and the server's body limit) apply first.
 - The transport: TLS, HTTP framing and request smuggling are the web
@@ -56,7 +59,7 @@ is summarized here; the authoritative wording is in
 | Requirement | Level | What the package does | Left to the application | Evidence |
 |---|---|---|---|---|
 | V1.2.3 output encoding or escaping is used when building JSON | 1 | responses and problem details are built with `json_encode()` and `JSON_THROW_ON_ERROR`, from kariricode/hateoas's arrays | build other JSON the same way | `ResponderTest`, `RestProblemMiddlewareTest` |
-| V2.2.1 input is validated against expected structures and logical limits, with allow lists | 1 | content: allow-listed media types, UTF-8, no coding, a byte limit and a depth limit, an object or an array; headers by their grammars, within limits | validate the decoded values against the business rules | `JsonBodyTest`, `NegotiatorTest`, `PreconditionsTest` |
+| V2.2.1 input is validated against expected structures and logical limits, with allow lists | 1 | content: allow-listed media types, UTF-8, no coding, a byte limit and a depth limit, an object or an array; headers by their grammars, within limits | validate the decoded values against the business rules | `JsonBodyTest`, `JsonApiBodyTest`, `NegotiatorTest`, `PreconditionsTest` |
 | V4.1.1 every response with a body has a Content-Type that matches its content | 1 | `Responder` writes the negotiated format as `Content-Type`; problem details are `application/problem+json` | keep other responses the same | `ResponderTest::theNegotiatedFormatIsWrittenWithItsHeaders`, `RestProblemMiddlewareTest` |
 
 ## Supply chain

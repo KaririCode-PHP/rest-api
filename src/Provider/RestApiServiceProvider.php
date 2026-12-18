@@ -6,6 +6,7 @@ namespace KaririCode\RestApi\Provider;
 
 use KaririCode\Contract\DI\BindableContainer;
 use KaririCode\Contract\DI\ServiceProvider;
+use KaririCode\RestApi\Core\JsonApiBody;
 use KaririCode\RestApi\Core\JsonBody;
 use KaririCode\RestApi\Core\PatchBody;
 use KaririCode\RestApi\Core\Preconditions;
@@ -19,9 +20,9 @@ use Override;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * Binds the responder, the JSON reader, the patch reader, the
- * preconditions, the page links and the problem middleware as the
- * instances it is given, so a handler asks the container for them and
+ * Binds the responder, the JSON reader, the JSON:API reader, the patch
+ * reader, the preconditions, the page links and the problem middleware as
+ * the instances it is given, so a handler asks the container for them and
  * every handler shares one setup: the formats an API offers, the size of
  * content and the patch formats it takes, whether a change must be
  * conditional.
@@ -40,7 +41,7 @@ use Override;
  *     ));
  *
  * References: kariricode/contract `DI\ServiceProvider`; Specification
- * §31; ADR-004; ADR-010.
+ * §31; ADR-004; ADR-010; ADR-012.
  *
  * @api
  */
@@ -52,6 +53,7 @@ final readonly class RestApiServiceProvider implements ServiceProvider
         private Preconditions $preconditions = new Preconditions(),
         private RestProblemMiddleware $problems = new RestProblemMiddleware(),
         private PatchBody $patchBody = new PatchBody(),
+        private JsonApiBody $jsonApiBody = new JsonApiBody(),
     ) {}
 
     #[Override]
@@ -62,6 +64,7 @@ final readonly class RestApiServiceProvider implements ServiceProvider
         $container->instance(Preconditions::class, $this->preconditions);
         $container->instance(RestProblemMiddleware::class, $this->problems);
         $container->instance(PatchBody::class, $this->patchBody);
+        $container->instance(JsonApiBody::class, $this->jsonApiBody);
         $container->instance(RequestPageLinks::class, new RequestPageLinks());
     }
 

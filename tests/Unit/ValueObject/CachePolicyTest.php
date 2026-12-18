@@ -35,6 +35,15 @@ final class CachePolicyTest extends TestCase
         self::assertSame($field, $policy->field);
     }
 
+    #[Test]
+    public function aPolicyIsSharedUnlessAskedToBePrivate(): void
+    {
+        self::assertSame(
+            ['max-age=60', 'private, max-age=60', 'no-cache', 'private, no-cache'],
+            [CachePolicy::fresh(60)->field, CachePolicy::fresh(60, private: true)->field, CachePolicy::revalidate()->field, CachePolicy::revalidate(private: true)->field],
+        );
+    }
+
     /** @return iterable<string, array{int}> */
     public static function outOfRange(): iterable
     {

@@ -4,6 +4,37 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] — 2026-12-18
+
+HAL-FORMS and the reading of JSON:API documents, on kariricode/hateoas
+3.1.0 (ADR-012). Nothing a 2.1 caller uses is removed or renamed.
+
+### Added
+
+- `Format::HalForms` (`application/prs.hal-forms+json`): `Responder`
+  writes the forms of a resource or a collection as HAL-FORMS
+  `_templates`, with the curies of its HAL renderer, and a representation
+  without forms as HAL under `application/hal+json` (ADR-012).
+- `Core\JsonApiBody`: the content of a request as a JSON:API document,
+  read into kariricode/hateoas `Resource` objects (`resource()`,
+  `resources()`) within the limits of `JsonBody`, with 415 for another
+  media type, a parameter but `ext` and `profile`, or an extension
+  (ADR-012). `RestApiServiceProvider` binds one.
+- ADR-012.
+
+### Changed
+
+- `Responder` offers HAL, HAL-FORMS, JSON:API and JSON by default: a
+  client that names no format still receives HAL.
+- Requires kariricode/hateoas ^3.1.
+- `Negotiator` scores each offered type in one pass, without sorting, and
+  a media range matches its type and subtype without further calls; the
+  choices do not change. With a fourth format offered, the request lane
+  counts 13,353,876 instructions under OPcache against 13,720,180 for
+  2.1.0, and 14,747,040 under the JIT against 16,462,499, both on PHP
+  8.4.29.
+- docs/README.md lists ADR-008 to ADR-012 and the parts 2.1.0 added.
+
 ## [2.1.0] — 2026-12-18
 
 Caching, PATCH, the JSON:API media type parameters, and discovery
@@ -135,4 +166,7 @@ parts a handler calls, on kariricode/http and kariricode/hateoas.
 - The conformance suite: Specification 4.6.0 over `src/`, named arguments
   (§30), the project structure (§31) and the code block registry.
 
+[2.2.0]: https://github.com/KaririCode-PHP/rest-api/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/KaririCode-PHP/rest-api/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/KaririCode-PHP/rest-api/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/KaririCode-PHP/rest-api/releases/tag/v1.0.0

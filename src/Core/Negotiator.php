@@ -71,23 +71,22 @@ final readonly class Negotiator
             return $this->offered[0];
         }
 
-        $acceptable = [];
+        $chosen = null;
+        $best = null;
 
-        foreach ($this->offered as $index => $type) {
-            $score = self::score(type: $type, ranges: $ranges);
+        // One pass, in the server's order: a type displaces the one chosen
+        // only with a higher weight, or the same weight from a more
+        // specific range, so a tie keeps the type offered first.
+        foreach ($this->offered as $type) {
+            $score = self::score($type, $ranges);
 
-            if ($score !== null && $score[0] > 0) {
-                $acceptable[] = [...$score, -$index];
+            if ($score !== null && $score[0] > 0 && ($best === null || $score[0] > $best[0] || ($score[0] === $best[0] && $score[1] > $best[1]))) {
+                $chosen = $type;
+                $best = $score;
             }
         }
 
-        if ($acceptable === []) {
-            return null;
-        }
-
-        rsort($acceptable);
-
-        return $this->offered[-$acceptable[0][2]];
+        return $chosen;
     }
 
     /**
@@ -101,22 +100,22 @@ final readonly class Negotiator
      */
     private static function score(MediaType $type, array $ranges): ?array
     {
-        $matches = [];
+        $score = null;
 
         foreach ($ranges as $range) {
             $specificity = $range->specificity($type);
 
-            if ($specificity !== null) {
-                $matches[] = [$specificity, $range->weight];
+            if ($specificity === null) {
+                continue;
+            }
+
+            if ($score === null || $specificity > $score[1]) {
+                $score = [$range->weight, $specificity];
+            } elseif ($specificity === $score[1]) {
+                $score = [max($score[0], $range->weight), $specificity];
             }
         }
 
-        if ($matches === []) {
-            return null;
-        }
-
-        [$specificity, $weight] = max($matches);
-
-        return [$weight, $specificity];
+        return $score;
     }
 }

@@ -55,24 +55,17 @@ final readonly class MediaRange
     /** How specific the range is for the media type; null when it does not match it. */
     public function specificity(MediaType $mediaType): ?int
     {
-        if (!$this->covers($mediaType) || !$this->parametersMatch($mediaType)) {
-            return null;
-        }
-
-        return match (true) {
-            $this->type === '*' => 0,
+        // The type and subtype first, `*` matching any (`*/subtype` matches
+        // nothing); then the parameters, when the range names any.
+        $specificity = match (true) {
+            $this->type === '*' => $this->subtype === '*' ? 0 : null,
+            $this->type !== $mediaType->type => null,
             $this->subtype === '*' => 1,
+            $this->subtype !== $mediaType->subtype => null,
             default => 2 + count($this->named),
         };
-    }
 
-    /** Whether the type and subtype match, `*` matching any. */
-    private function covers(MediaType $mediaType): bool
-    {
-        $type = $this->type === '*' || $this->type === $mediaType->type;
-        $subtype = $this->subtype === '*' || $this->subtype === $mediaType->subtype;
-
-        return $type && $subtype && ($this->type !== '*' || $this->subtype === '*');
+        return $specificity === null || ($this->named !== [] && !$this->parametersMatch($mediaType)) ? null : $specificity;
     }
 
     /** Whether every parameter the range names has its value in the media type, compared without case. */
