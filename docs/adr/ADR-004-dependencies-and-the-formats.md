@@ -17,9 +17,9 @@ it, and nowhere else.
 ## Decision
 
 - The runtime requires PHP ^8.4 with ext-json, and:
-  - kariricode/http ^5.0, for `HttpFactory` (PSR-17), `StatusCode` and the
-    PSR-7 and PSR-15 interfaces it brings;
-  - kariricode/hateoas ^2.0, for `Resource`, `ResourceCollection`, the HAL
+  - kariricode/http ^6.0.1, for `HttpFactory` (PSR-17), `StatusCode` and
+    the PSR-7 and PSR-15 interfaces it brings (^5.0 until 2.0.0);
+  - kariricode/hateoas ^3.0, for `Resource`, `ResourceCollection`, the HAL
     and JSON:API renderers, `Page` and `PageLinks`;
   - kariricode/exception ^2.1.10, for the family bases, `Failure` and the
     REST block of codes (ADR-005);

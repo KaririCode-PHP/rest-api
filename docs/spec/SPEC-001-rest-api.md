@@ -33,12 +33,13 @@ write (ADR-001).
 | Type | Tier | Role |
 |---|---|---|
 | `Core\Negotiator` | `@api` | proactive negotiation over the offered media types |
-| `Core\Responder` | `@api` | 200, 304 or 201, negotiated, with Content-Type, Vary, ETag and Last-Modified |
+| `Core\Responder` | `@api` | 200, 304, 201 or 202, negotiated, with Content-Type, Vary, ETag, Last-Modified and Cache-Control; 204 |
 | `Core\JsonBody` | `@api` | the content of a request as a JSON object or array |
 | `Core\Preconditions` | `@api` | the preconditions of a request: evaluated, or asserted |
 | `Core\AcceptHeader`, `Core\HttpDate` | `@internal` | the readers of the Accept field and of HTTP dates |
 | `ValueObject\MediaType` | `@api` | a media type: type, subtype, parameters |
 | `ValueObject\EntityTag` | `@api` | an entity tag, strong or weak |
+| `ValueObject\CachePolicy` | `@api` | the Cache-Control a response carries |
 | `ValueObject\MediaRange`, `ValueObject\EntityTags` | `@internal` | a range of Accept; the tags of If-Match and If-None-Match |
 | `Enum\Format` | `@api` | HAL, JSON:API and JSON, by their media types |
 | `Enum\Outcome` | `@api` | what the preconditions decide |
@@ -96,6 +97,16 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   made it (ResponderTest).
 - When no format is acceptable, the response MUST be 406, naming the
   formats the resource has (4500) (ResponderTest).
+- `ok()` and `created()` MUST write the `Cache-Control` of the
+  `CachePolicy` they are given, and nothing without one; a 304 of `ok()`
+  MUST carry it next to ETag and Vary (RFC 9110 §15.4.5) (ResponderTest).
+  `CachePolicy` writes `no-store`, `no-cache` or `max-age=N`, with
+  `private, ` in front when asked; N MUST be from 0 to 2^31 (4570)
+  (CachePolicyTest).
+- `accepted()` MUST write 202 with the negotiated status representation,
+  its ETag and Vary, the monitor as `Location` and `Content-Location`, and
+  `Retry-After` when given; a negative delay is 4570. `noContent()` MUST
+  write 204 without content, with the ETag when given (ResponderTest).
 - `Format::Json` writes the HAL object under `application/json`
   (ResponderTest).
 

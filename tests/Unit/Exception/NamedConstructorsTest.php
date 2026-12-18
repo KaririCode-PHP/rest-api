@@ -62,6 +62,8 @@ final class NamedConstructorsTest extends TestCase
         yield 'RestConfigurationException::formatsNotFormats' => [static fn(): RestException => RestConfigurationException::formatsNotFormats(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] The formats are a list of Format, at least one, each once.', []];
         yield 'RestConfigurationException::jsonBodyLimits' => [static fn(): RestException => RestConfigurationException::jsonBodyLimits(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] JsonBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.', []];
         yield 'RestConfigurationException::mediaTypesNotMediaTypes' => [static fn(): RestException => RestConfigurationException::mediaTypesNotMediaTypes(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] The media types JsonBody reads are a list of at least one media type, such as "application/json".', []];
+        yield 'RestConfigurationException::cacheSecondsOutOfRange' => [static fn(): RestException => RestConfigurationException::cacheSecondsOutOfRange(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] A cache policy keeps a response fresh for 0 to 2147483648 seconds (RFC 9111 §1.2.2).', []];
+        yield 'RestConfigurationException::retryAfterNegative' => [static fn(): RestException => RestConfigurationException::retryAfterNegative(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] Retry-After is a number of seconds, 0 or more (RFC 9110 §10.2.3).', []];
     }
 
     /**

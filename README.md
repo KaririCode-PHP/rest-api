@@ -74,8 +74,8 @@ own status, as RFC 9457 problem details.
 
 ## Requirements
 
-PHP ^8.4 with ext-json; `kariricode/http` ^5.0 (PSR-7, PSR-15, PSR-17),
-`kariricode/hateoas` ^2.0 (the representations), `kariricode/exception`
+PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17),
+`kariricode/hateoas` ^3.0 (the representations), `kariricode/exception`
 ^2.1.10 (the family bases and the REST block of codes, which 2.1.10
 registers) and `kariricode/contract` ^2.16 (the service provider)
 ([ADR-004](docs/adr/ADR-004-dependencies-and-the-formats.md)).

@@ -14,9 +14,9 @@ use KaririCode\Http\Enum\StatusCode;
 /**
  * The application set the package up wrong: an entity tag or a media type
  * out of the grammar, the offered media types or the formats that are not
- * a list of their type, the limits of JsonBody, or the media types it
- * reads. The answer is 500, so the problem middleware leaves it to the
- * application's error handling.
+ * a list of their type, the limits of JsonBody, the media types it reads,
+ * or a cache policy or a Retry-After out of range. The answer is 500, so
+ * the problem middleware leaves it to the application's error handling.
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Configuration failure, code REST_4570
@@ -87,5 +87,15 @@ final class RestConfigurationException extends ConfigurationException implements
     public static function mediaTypesNotMediaTypes(): self
     {
         return new self('The media types JsonBody reads are a list of at least one media type, such as "application/json".');
+    }
+
+    public static function cacheSecondsOutOfRange(): self
+    {
+        return new self('A cache policy keeps a response fresh for 0 to 2147483648 seconds (RFC 9111 §1.2.2).');
+    }
+
+    public static function retryAfterNegative(): self
+    {
+        return new self('Retry-After is a number of seconds, 0 or more (RFC 9110 §10.2.3).');
     }
 }
