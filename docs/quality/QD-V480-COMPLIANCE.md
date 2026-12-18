@@ -1,11 +1,11 @@
 # QD-V480-COMPLIANCE: kariricode/rest-api
 
 Quality record against KaririCode Specification 4.8.1 (§29.4), written from
-measured runs: a local run of the pull request at `cead642a7958d91cf45ac8a4a90e4e51bed0e9d7`
-(2026-12-18), on PHP 8.4.28 with KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
+measured runs: the CI run of `main` at `ef53281d74158240f48ef8ee42a88faf89206fd4`
+(2026-12-18), [run 50281128595](https://github.com/KaririCode-PHP/rest-api/actions/runs/50281128595), on PHP 8.4.29 with
+KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
 `a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
-tools locked in `devkit.lock`; the CI run of `main` replaces it before
-the release.
+tools locked in `devkit.lock`. The component version is 2.0.0, released from this revision.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
@@ -19,7 +19,7 @@ the release.
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
 | Complexity | `composer complexity` | §13 budgets | 81 methods within the §13 budgets of the Specification 4.8.0; 0 accepted breaches | pass |
-| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 27 file(s) in 46 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 27 file(s) in 27 ms, 0 finding(s), 0 accepted by the baseline | pass |
 | Instruction counts | `composer perf-cachegrind` | every lane within 1% of the baseline (§13.4) | rest-api-request 13,802,886 (opcache) and 19,720,976 (jit) instructions per steady pass, PHP 8.4.28, with `opcache.file_update_protection=0`; a pass serves 100 requests: 50 reads negotiated and rendered as HAL with their ETag, 10 of them revalidated to a 304, and 50 updates checked against If-Match with a JSON body (local run; ADR-007) | pass |
 | Unit tests | `composer test` | every suite passes, none skipped; failOn* set | 270 tests, 776 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 100%, mutation code coverage 100%, 0 escaped | pass |
@@ -49,7 +49,7 @@ beyond a chunk, ranges that repeat, `*/json`), which were added.
 ## Reproduction
 
 CI repeats every row above on each push to `main` and on pull requests
-(the local run), and runs the suites on PHP 8.5 with the lowest
+([run 50281128595](https://github.com/KaririCode-PHP/rest-api/actions/runs/50281128595)), and runs the suites on PHP 8.5 with the lowest
 dependencies, except the instruction counts, which need Valgrind and the
 PHP build of the baseline: `composer perf-cachegrind` repeats them locally
 (ADR-007).
