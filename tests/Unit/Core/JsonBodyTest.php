@@ -6,6 +6,7 @@ namespace KaririCode\RestApi\Tests\Unit\Core;
 
 use KaririCode\Http\Core\Message\ServerRequest;
 use KaririCode\Http\Core\Message\Stream;
+use KaririCode\RestApi\Core\Content;
 use KaririCode\RestApi\Core\JsonBody;
 use KaririCode\RestApi\Exception\ContentTooLargeException;
 use KaririCode\RestApi\Exception\MalformedContentException;
@@ -22,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 
 #[CoversClass(JsonBody::class)]
+#[CoversClass(Content::class)]
 #[CoversClass(ContentTooLargeException::class)]
 #[CoversClass(MalformedContentException::class)]
 #[CoversClass(UnsupportedMediaTypeException::class)]

@@ -35,6 +35,8 @@ write (ADR-001).
 | `Core\Negotiator` | `@api` | proactive negotiation over the offered media types |
 | `Core\Responder` | `@api` | 200, 304, 201 or 202, negotiated, with Content-Type, Vary, ETag, Last-Modified and Cache-Control; 204 |
 | `Core\JsonBody` | `@api` | the content of a request as a JSON object or array |
+| `Core\PatchBody` | `@api` | the patch document of a PATCH, applied to the resource |
+| `Core\Content`, `Core\JsonPatch` | `@internal` | the reading JsonBody and PatchBody share; the operations of JSON Patch |
 | `Core\Preconditions` | `@api` | the preconditions of a request: evaluated, or asserted |
 | `Core\AcceptHeader`, `Core\HttpDate` | `@internal` | the readers of the Accept field and of HTTP dates |
 | `ValueObject\MediaType` | `@api` | a media type: type, subtype, parameters |
@@ -43,10 +45,11 @@ write (ADR-001).
 | `ValueObject\MediaRange`, `ValueObject\EntityTags` | `@internal` | a range of Accept; the tags of If-Match and If-None-Match |
 | `Enum\Format` | `@api` | HAL, JSON:API and JSON, by their media types |
 | `Enum\Outcome` | `@api` | what the preconditions decide |
+| `Enum\PatchFormat` | `@api` | JSON Merge Patch and JSON Patch, by their media types |
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
 | `Integration\Http\RequestPageLinks` | `@api` | the links of a page on the request's path and query |
 | `Provider\RestApiServiceProvider` | `@api` | binds one setup of the parts into a container |
-| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and nine final exceptions, one per code | `@api` | §8 (ADR-006) |
+| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and twelve final exceptions, one per code | `@api` | §8 (ADR-006) |
 
 Every type but the exceptions is `final readonly`; nothing holds static
 state. Settings are checked in the constructors (SpecConformanceTest).
@@ -139,6 +142,29 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   with 415 and `Accept: application/vnd.api+json` (4501) (ADR-009)
   (JsonBodyTest).
 
+## 5.1. Patch documents
+
+- `PatchBody` MUST read the Content-Type as one of the formats it is
+  given, `application/merge-patch+json` and `application/json-patch+json`
+  by default, with a charset, when given, of UTF-8; otherwise 415 with
+  `Accept-Patch` and `Accept` listing the formats (4501). Content coding
+  and limits are read as by `JsonBody` (4505, 4502, 4503) (PatchBodyTest).
+- A merge patch MUST merge as RFC 7396 §2 says: an object merges member
+  by member, null removes one, anything else replaces the target; the
+  patch keeps `{}` apart from `[]` (PatchBodyTest).
+- A JSON Patch MUST be read whole against RFC 6902 before any operation
+  runs: not an array of objects, an operation without the members its
+  `op` needs, a `path` or `from` that is not a JSON Pointer, or a move
+  into its own children is 400 (4507). The operations MUST then run in
+  order, ignoring members they do not define; a location that does not
+  exist, an index out of range or beyond the end, `-` outside an add, or
+  a test that does not hold is 409 (4521), and no operation applies. A
+  test compares numbers by value, objects without regard to member order,
+  arrays in order (PatchBodyTest).
+- A result that is not a JSON object or array MUST be 422 (4508). The
+  formats and limits MUST be a list of `PatchFormat`, at least one, each
+  once, and limits as `JsonBody`'s (4570) (PatchBodyTest).
+
 ## 6. Conditional requests
 
 - An entity tag MUST hold only `!`, `#` to `~` and bytes beyond ASCII
@@ -199,7 +225,11 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 - **304 after rendering.** `Responder::ok()` builds the content to hash it;
   a handler that knows a version cheaply evaluates `Preconditions` first.
 - **One format family.** HAL, JSON:API and JSON; a format outside
-  kariricode/hateoas is not offered.
+  kariricode/hateoas is not offered, and no JSON:API extension is applied
+  (ADR-009).
+- **PHP arrays for JSON.** A patched resource is held as associative
+  arrays: an object whose member names are 0 to n-1 in order reads as an
+  array, and the empty array as an object (ADR-010).
 - **No compressed content.** A request with a content coding is refused.
 - **No weak ETags written.** `Responder` writes strong tags only.
 - **Offset pages.** `RequestPageLinks` writes the page links of

@@ -14,9 +14,11 @@ use KaririCode\Http\Enum\StatusCode;
 /**
  * The request content is of a media type the API does not read. The
  * message lists the ones it reads, which are the API's own; the answer
- * carries them in Accept and the status 415 (RFC 9110 §15.5.16). JSON:API
- * content with a parameter other than ext and profile, or with an
- * extension, is refused the same way (JSON:API 1.1).
+ * carries them in Accept and the status 415 (RFC 9110 §15.5.16). A PATCH
+ * whose content is no patch format the API takes is refused the same way,
+ * the formats in Accept-Patch too (RFC 5789 §2.2); so is JSON:API content
+ * with a parameter other than ext and profile, or with an extension
+ * (JSON:API 1.1).
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Protocol failure, code REST_4501
@@ -36,9 +38,9 @@ use KaririCode\Http\Enum\StatusCode;
  *
  *     $jsonBody->read($request);   // Content-Type: text/plain: UnsupportedMediaTypeException REST_4501, 415
  *
- * References: RFC 9110 §15.5.16; JSON:API 1.1, "Content Negotiation";
- * ADR-003; KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006,
- * ADR-009.
+ * References: RFC 9110 §15.5.16; RFC 5789 §2.2, §3.1; JSON:API 1.1,
+ * "Content Negotiation"; ADR-003; KaririCode Specification 4.8.1 §8.4;
+ * ADR-005, ADR-006, ADR-009, ADR-010.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
@@ -66,6 +68,16 @@ final class UnsupportedMediaTypeException extends ProtocolException implements R
         $failure = new self('The request content must be ' . implode(' or ', array_map(self::quote(...), $accepted)) . ', in UTF-8.');
         $failure->accepted = $accepted;
         $failure->headers = ['Accept' => implode(', ', $accepted)];
+
+        return $failure;
+    }
+
+    /** @param list<string> $accepted the patch formats the API takes */
+    public static function notAPatch(array $accepted): self
+    {
+        $failure = new self('A PATCH request carries a patch document: ' . implode(' or ', array_map(self::quote(...), $accepted)) . ', in UTF-8.');
+        $failure->accepted = $accepted;
+        $failure->headers = ['Accept-Patch' => implode(', ', $accepted), 'Accept' => implode(', ', $accepted)];
 
         return $failure;
     }

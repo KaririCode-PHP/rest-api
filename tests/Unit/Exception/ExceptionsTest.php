@@ -7,16 +7,20 @@ namespace KaririCode\RestApi\Tests\Unit\Exception;
 use KaririCode\Exception\ConfigurationException;
 use KaririCode\Exception\ConflictException;
 use KaririCode\Exception\ProtocolException;
+use KaririCode\Exception\ValidationException;
 use KaririCode\RestApi\Exception\ContentTooLargeException;
 use KaririCode\RestApi\Exception\MalformedContentException;
+use KaririCode\RestApi\Exception\MalformedPatchException;
 use KaririCode\RestApi\Exception\MalformedPreconditionException;
 use KaririCode\RestApi\Exception\NotAcceptableException;
+use KaririCode\RestApi\Exception\PatchConflictException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
 use KaririCode\RestApi\Exception\PreconditionRequiredException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestCode;
 use KaririCode\RestApi\Exception\RestConfigurationException;
 use KaririCode\RestApi\Exception\RestException;
+use KaririCode\RestApi\Exception\UnprocessablePatchException;
 use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
 use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -33,6 +37,9 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(MalformedPreconditionException::class)]
 #[CoversClass(PreconditionFailedException::class)]
 #[CoversClass(RestConfigurationException::class)]
+#[CoversClass(MalformedPatchException::class)]
+#[CoversClass(UnprocessablePatchException::class)]
+#[CoversClass(PatchConflictException::class)]
 #[CoversClass(RestCode::class)]
 final class ExceptionsTest extends TestCase
 {
@@ -49,6 +56,10 @@ final class ExceptionsTest extends TestCase
         yield 'malformed precondition' => [static fn(): RestException => MalformedPreconditionException::notEntityTags('If-Match'), RestCode::MalformedPrecondition, 400, 'The "If-Match" header field is not a list of entity tags or "*".', []];
         yield 'precondition required' => [static fn(): RestException => PreconditionRequiredException::ifMatchMissing(), RestCode::PreconditionRequired, 428, 'The request must be conditional to change the resource: send If-Match with the entity tag you hold.', []];
         yield 'precondition failed' => [static fn(): RestException => PreconditionFailedException::failed(), RestCode::PreconditionFailed, 412, 'A precondition of the request does not hold for the current resource: read it again before changing it.', []];
+        yield 'not a patch' => [static fn(): RestException => UnsupportedMediaTypeException::notAPatch(['application/merge-patch+json']), RestCode::UnsupportedMediaType, 415, 'A PATCH request carries a patch document: "application/merge-patch+json", in UTF-8.', ['Accept-Patch' => 'application/merge-patch+json', 'Accept' => 'application/merge-patch+json']];
+        yield 'malformed patch' => [static fn(): RestException => MalformedPatchException::notOperations(), RestCode::MalformedPatch, 400, 'A JSON Patch document is an array of operations, each a JSON object.', []];
+        yield 'unprocessable patch' => [static fn(): RestException => UnprocessablePatchException::notAContainer(), RestCode::UnprocessablePatch, 422, 'The patched resource is not a JSON object or array.', []];
+        yield 'patch conflict' => [static fn(): RestException => PatchConflictException::testFailed(2), RestCode::PatchConflict, 409, 'A JSON Patch test does not hold for the current resource: read it again before changing it.', []];
         yield 'formats' => [static fn(): RestException => RestConfigurationException::formatsNotFormats(), RestCode::InvalidSetting, 500, 'The formats are a list of Format, at least one, each once.', []];
     }
 
@@ -75,6 +86,10 @@ final class ExceptionsTest extends TestCase
         self::assertInstanceOf(RequestRejectedException::class, ContentTooLargeException::aboveLimit(1));
         self::assertInstanceOf(ConflictException::class, PreconditionFailedException::failed());
         self::assertInstanceOf(ConfigurationException::class, RestConfigurationException::jsonBodyLimits());
+        self::assertInstanceOf(RequestRejectedException::class, MalformedPatchException::notOperations());
+        self::assertInstanceOf(ValidationException::class, UnprocessablePatchException::notAContainer());
+        self::assertInstanceOf(RequestRejectedException::class, UnprocessablePatchException::notAContainer());
+        self::assertInstanceOf(ConflictException::class, PatchConflictException::locationMissing(0));
         self::assertSame(['REST', 4500, 4599], [RestCode::prefix(), RestCode::block()->first, RestCode::block()->last]);
     }
 
@@ -86,5 +101,8 @@ final class ExceptionsTest extends TestCase
         self::assertSame(1024, ContentTooLargeException::aboveLimit(1024)->limit);
         self::assertSame(64, MalformedContentException::tooDeep(64)->limit);
         self::assertSame('If-None-Match', MalformedPreconditionException::notEntityTags('If-None-Match')->field);
+        self::assertSame(3, MalformedPatchException::notAPointer(3)->operation);
+        self::assertNull(MalformedPatchException::notOperations()->operation);
+        self::assertSame(4, PatchConflictException::locationMissing(4)->operation);
     }
 }

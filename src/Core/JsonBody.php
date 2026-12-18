@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\RestApi\Core;
 
-use JsonException;
-use KaririCode\RestApi\Exception\ContentTooLargeException;
 use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
-use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
 use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,8 +46,6 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class JsonBody
 {
-    private const int CHUNK = 8192;
-
     /** The media type of JSON:API, and the only parameters it takes. */
     private const string JSON_API = 'application/vnd.api+json';
 
@@ -59,8 +54,7 @@ final readonly class JsonBody
     /** @var list<MediaType> */
     private array $accepted;
 
-    /** @var int<2, 513> the depth json_decode needs for maxDepth levels: one more */
-    private int $depth;
+    private Content $content;
 
     /**
      * @param list<string> $mediaTypes the media types the reader accepts
@@ -77,7 +71,7 @@ final readonly class JsonBody
             throw RestConfigurationException::jsonBodyLimits();
         }
 
-        $this->depth = $maxDepth + 1;
+        $this->content = new Content(maxBytes: $maxBytes, maxDepth: $maxDepth);
 
         $accepted = [];
 
@@ -101,11 +95,7 @@ final readonly class JsonBody
      */
     public function read(ServerRequestInterface $request): array
     {
-        $coding = strtolower($request->getHeaderLine('Content-Encoding'));
-
-        if ($coding !== '' && $coding !== 'identity') {
-            throw UnsupportedContentCodingException::encoded();
-        }
+        Content::assertIdentity($request);
 
         $type = MediaType::parse($request->getHeaderLine('Content-Type'));
 
@@ -117,7 +107,7 @@ final readonly class JsonBody
             throw UnsupportedMediaTypeException::notAccepted(array_map(static fn(MediaType $type): string => $type->essence, $this->accepted));
         }
 
-        return $this->decode($this->content($request));
+        return self::container($this->content->decode($this->content->text($request), objects: false));
     }
 
     /** @throws RestConfigurationException 4570 for something else than a media type */
@@ -148,45 +138,6 @@ final readonly class JsonBody
         $suffixed = $this->structuredSuffix && $type->type === 'application' && str_ends_with($type->subtype, '+json');
 
         return $named || $suffixed;
-    }
-
-    /** @throws RequestRejectedException 4502 for content beyond maxBytes */
-    private function content(ServerRequestInterface $request): string
-    {
-        $declared = $request->getHeaderLine('Content-Length');
-
-        // A length beyond PHP's integers reads as the largest one.
-        if (ctype_digit($declared) && (int) $declared > $this->maxBytes) {
-            throw ContentTooLargeException::aboveLimit($this->maxBytes);
-        }
-
-        $stream = $request->getBody();
-
-        if ($stream->isSeekable()) {
-            $stream->rewind();
-        }
-
-        $content = '';
-
-        while (!$stream->eof() && strlen($content) <= $this->maxBytes) {
-            $content .= $stream->read(self::CHUNK);
-        }
-
-        return strlen($content) > $this->maxBytes ? throw ContentTooLargeException::aboveLimit($this->maxBytes) : $content;
-    }
-
-    /**
-     * @return array<array-key, mixed>
-     *
-     * @throws RequestRejectedException 4503 for content that is not a JSON object or array within maxDepth
-     */
-    private function decode(string $content): array
-    {
-        try {
-            return self::container(json_decode($content, associative: true, depth: $this->depth, flags: JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING));
-        } catch (JsonException $error) {
-            throw ($error->getCode() === JSON_ERROR_DEPTH ? MalformedContentException::tooDeep($this->maxDepth) : MalformedContentException::notJson());
-        }
     }
 
     /**

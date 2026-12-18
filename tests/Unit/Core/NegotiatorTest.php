@@ -154,6 +154,10 @@ final class NegotiatorTest extends TestCase
         self::assertSame(2, $specificity('application/vnd.api+json; profile="https://example.com/p"'));
         self::assertSame(2, $specificity('application/vnd.api+json; ext=" "'));
         self::assertNull($specificity('application/vnd.api+json; ext="https://jsonapi.org/ext/atomic"'));
+
+        $named = new MediaRange('application', 'vnd.api+json', ['a' => '1', 'b' => '2', 'profile' => 'p'], 1000);
+        self::assertSame(4, $named->specificity(new MediaType('application', 'vnd.api+json', ['a' => '1', 'b' => '2'])));
+        self::assertNull($named->specificity(new MediaType('application', 'vnd.api+json', ['a' => '1', 'b' => '3'])));
     }
 
     /** @return iterable<string, array{array<array-key, mixed>}> */
