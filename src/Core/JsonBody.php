@@ -25,9 +25,11 @@ use Psr\Http\Message\ServerRequestInterface;
  * `structuredSuffix`), in UTF-8, without a content coding; it may not
  * pass `maxBytes`, whatever Content-Length says, nor nest arrays and
  * objects deeper than `maxDepth`, the root counted; it must parse. An
- * integer beyond PHP's range is read as a string rather than rounded. The
- * request is refused with the status that names the mistake: 415, 413 or
- * 400.
+ * integer beyond PHP's range is read as a string rather than rounded.
+ * JSON:API content (`application/vnd.api+json`) takes no parameter but
+ * `ext` and `profile`, and no extension, since the reader applies none.
+ * The request is refused with the status that names the mistake: 415, 413
+ * or 400.
  *
  * Preconditions: limits of 1 or more, and media types that parse.
  *
@@ -40,13 +42,19 @@ use Psr\Http\Message\ServerRequestInterface;
  *     $order = (new JsonBody(maxBytes: 65_536))->read($request); // ['customer' => 3, 'lines' => [...]]
  *
  * References: RFC 8259 §8.1, §9; RFC 6839 §3.1; RFC 9110 §8.3, §8.4,
- * §15.5.14, §15.5.16; ADR-003.
+ * §15.5.14, §15.5.16; JSON:API 1.1, "Content Negotiation"; ADR-003;
+ * ADR-009.
  *
  * @api
  */
 final readonly class JsonBody
 {
     private const int CHUNK = 8192;
+
+    /** The media type of JSON:API, and the only parameters it takes. */
+    private const string JSON_API = 'application/vnd.api+json';
+
+    private const array JSON_API_PARAMETERS = ['ext', 'profile'];
 
     /** @var list<MediaType> */
     private array $accepted;
@@ -99,7 +107,13 @@ final readonly class JsonBody
             throw UnsupportedContentCodingException::encoded();
         }
 
-        if (!$this->accepts(MediaType::parse($request->getHeaderLine('Content-Type')))) {
+        $type = MediaType::parse($request->getHeaderLine('Content-Type'));
+
+        if ($type !== null && $type->essence === self::JSON_API && $this->takes($type) && !self::plainJsonApi($type)) {
+            throw UnsupportedMediaTypeException::jsonApiParameters();
+        }
+
+        if (!$this->accepts($type)) {
             throw UnsupportedMediaTypeException::notAccepted(array_map(static fn(MediaType $type): string => $type->essence, $this->accepted));
         }
 
@@ -112,12 +126,24 @@ final readonly class JsonBody
         return (is_string($type) ? MediaType::parse($type) : null) ?? throw RestConfigurationException::mediaTypesNotMediaTypes();
     }
 
+    /** Whether JSON:API content names no parameter but ext and profile, and no extension. */
+    private static function plainJsonApi(MediaType $type): bool
+    {
+        return array_diff(array_keys($type->parameters), self::JSON_API_PARAMETERS) === [] && trim($type->parameters['ext'] ?? '') === '';
+    }
+
     private function accepts(?MediaType $type): bool
     {
         if ($type === null || strtolower($type->parameters['charset'] ?? 'utf-8') !== 'utf-8') {
             return false;
         }
 
+        return $this->takes($type);
+    }
+
+    /** Whether the reader takes the type: one it names or, with the suffix, any `application/*+json`. */
+    private function takes(MediaType $type): bool
+    {
         $named = array_any($this->accepted, static fn(MediaType $accepted): bool => $accepted->essence === $type->essence);
         $suffixed = $this->structuredSuffix && $type->type === 'application' && str_ends_with($type->subtype, '+json');
 

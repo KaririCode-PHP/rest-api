@@ -79,6 +79,10 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   no offered type is acceptable, `negotiate()` returns null (NegotiatorTest).
 - A negotiator MUST be given a list of `MediaType`, at least one, each
   essence once (4570) (NegotiatorTest).
+- A JSON:API range (`application/vnd.api+json`) MUST NOT name its
+  `profile`, nor an `ext` without extensions; any other parameter, an
+  extension included, keeps the instance from matching, which JSON:API 1.1
+  reads as ignoring it (ADR-009) (NegotiatorTest).
 
 ## 4. Responses
 
@@ -130,6 +134,10 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   (JsonBodyTest).
 - `maxBytes` MUST be 1 or more and `maxDepth` from 1 to 512; the media
   types MUST be a list of at least one that parses (4570) (JsonBodyTest).
+- When the reader takes JSON:API content, a Content-Type with a parameter
+  other than `ext` and `profile`, or with an extension, MUST be refused
+  with 415 and `Accept: application/vnd.api+json` (4501) (ADR-009)
+  (JsonBodyTest).
 
 ## 6. Conditional requests
 

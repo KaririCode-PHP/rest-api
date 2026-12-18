@@ -14,7 +14,9 @@ use KaririCode\Http\Enum\StatusCode;
 /**
  * The request content is of a media type the API does not read. The
  * message lists the ones it reads, which are the API's own; the answer
- * carries them in Accept and the status 415 (RFC 9110 §15.5.16).
+ * carries them in Accept and the status 415 (RFC 9110 §15.5.16). JSON:API
+ * content with a parameter other than ext and profile, or with an
+ * extension, is refused the same way (JSON:API 1.1).
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Protocol failure, code REST_4501
@@ -34,8 +36,9 @@ use KaririCode\Http\Enum\StatusCode;
  *
  *     $jsonBody->read($request);   // Content-Type: text/plain: UnsupportedMediaTypeException REST_4501, 415
  *
- * References: RFC 9110 §15.5.16; ADR-003; KaririCode Specification 4.8.1
- * §8.4; ADR-005, ADR-006.
+ * References: RFC 9110 §15.5.16; JSON:API 1.1, "Content Negotiation";
+ * ADR-003; KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006,
+ * ADR-009.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
  *
@@ -63,6 +66,15 @@ final class UnsupportedMediaTypeException extends ProtocolException implements R
         $failure = new self('The request content must be ' . implode(' or ', array_map(self::quote(...), $accepted)) . ', in UTF-8.');
         $failure->accepted = $accepted;
         $failure->headers = ['Accept' => implode(', ', $accepted)];
+
+        return $failure;
+    }
+
+    public static function jsonApiParameters(): self
+    {
+        $failure = new self('JSON:API content takes no media type parameter but "ext" and "profile", and no extension.');
+        $failure->accepted = ['application/vnd.api+json'];
+        $failure->headers = ['Accept' => 'application/vnd.api+json'];
 
         return $failure;
     }
