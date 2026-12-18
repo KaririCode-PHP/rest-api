@@ -67,6 +67,13 @@ final class NegotiatorTest extends TestCase
         yield 'a weight that is no number: disregarded' => ['application/json;q=high', 'application/hal+json'];
         yield 'two ranges without a comma: disregarded' => ['application/json text/csv', 'application/hal+json'];
         yield 'only commas: disregarded' => [', ,', 'application/hal+json'];
+        yield 'JSON:API: a profile the server does not apply is ignored' => ['application/vnd.api+json; profile="https://example.com/resource-timestamps"', 'application/vnd.api+json'];
+        yield 'JSON:API: an ext without extensions asks for none' => ['application/vnd.api+json; ext=""', 'application/vnd.api+json'];
+        yield 'JSON:API: an extension the server does not apply: not acceptable' => ['application/vnd.api+json; ext="https://jsonapi.org/ext/atomic"', null];
+        yield 'JSON:API: another parameter: the instance is ignored' => ['application/vnd.api+json; charset=utf-8', null];
+        yield 'JSON:API: an ignored instance leaves the others' => ['application/vnd.api+json; ext="https://jsonapi.org/ext/atomic", application/json;q=0.5', 'application/json'];
+        yield 'JSON:API: a usable instance next to an ignored one' => ['application/vnd.api+json; charset=utf-8, application/vnd.api+json; profile="https://example.com/p"', 'application/vnd.api+json'];
+        yield 'a profile outside JSON:API still has to match' => ['application/hal+json; profile="https://example.com/p"', null];
     }
 
     #[Test]
@@ -136,6 +143,21 @@ final class NegotiatorTest extends TestCase
         self::assertNull($specificity('text/plain'));
         self::assertNull($specificity('image/*'));
         self::assertNull((new MediaRange('*', 'csv', [], 1000))->specificity($type));
+    }
+
+    #[Test]
+    public function aJsonApiProfileDoesNotMakeTheRangeMoreSpecific(): void
+    {
+        $type = new MediaType('application', 'vnd.api+json');
+        $specificity = static fn(string $field): ?int => (AcceptHeader::read($field) ?? [])[0]->specificity($type);
+
+        self::assertSame(2, $specificity('application/vnd.api+json; profile="https://example.com/p"'));
+        self::assertSame(2, $specificity('application/vnd.api+json; ext=" "'));
+        self::assertNull($specificity('application/vnd.api+json; ext="https://jsonapi.org/ext/atomic"'));
+
+        $named = new MediaRange('application', 'vnd.api+json', ['a' => '1', 'b' => '2', 'profile' => 'p'], 1000);
+        self::assertSame(4, $named->specificity(new MediaType('application', 'vnd.api+json', ['a' => '1', 'b' => '2'])));
+        self::assertNull($named->specificity(new MediaType('application', 'vnd.api+json', ['a' => '1', 'b' => '3'])));
     }
 
     /** @return iterable<string, array{array<array-key, mixed>}> */

@@ -6,6 +6,7 @@ namespace KaririCode\RestApi\Tests\Unit\Core;
 
 use KaririCode\Http\Core\Message\ServerRequest;
 use KaririCode\Http\Core\Message\Stream;
+use KaririCode\RestApi\Core\Content;
 use KaririCode\RestApi\Core\JsonBody;
 use KaririCode\RestApi\Exception\ContentTooLargeException;
 use KaririCode\RestApi\Exception\MalformedContentException;
@@ -22,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 
 #[CoversClass(JsonBody::class)]
+#[CoversClass(Content::class)]
 #[CoversClass(ContentTooLargeException::class)]
 #[CoversClass(MalformedContentException::class)]
 #[CoversClass(UnsupportedMediaTypeException::class)]
@@ -90,6 +92,52 @@ final class JsonBodyTest extends TestCase
             self::assertSame(['Accept' => 'application/json'], $error->headers);
             self::assertSame('[REST_4501] The request content must be "application/json", in UTF-8.', $error->getMessage());
         }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function jsonApiTypes(): iterable
+    {
+        yield 'plain' => ['application/vnd.api+json'];
+        yield 'a profile' => ['application/vnd.api+json; profile="https://example.com/resource-timestamps"'];
+        yield 'an ext without extensions' => ['application/vnd.api+json; ext=""'];
+    }
+
+    #[Test]
+    #[DataProvider('jsonApiTypes')]
+    public function jsonApiContentIsReadWithExtAndProfileOnly(string $contentType): void
+    {
+        self::assertSame(['data' => ['type' => 'orders']], (new JsonBody())->read(self::request('{"data":{"type":"orders"}}', ['Content-Type' => $contentType])));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function jsonApiRefused(): iterable
+    {
+        yield 'a charset' => ['application/vnd.api+json; charset=utf-8'];
+        yield 'another parameter' => ['application/vnd.api+json; version=1'];
+        yield 'an extension' => ['application/vnd.api+json; ext="https://jsonapi.org/ext/atomic"'];
+        yield 'an extension next to a profile' => ['application/vnd.api+json; profile="https://example.com/p"; ext="https://jsonapi.org/ext/atomic"'];
+    }
+
+    #[Test]
+    #[DataProvider('jsonApiRefused')]
+    public function jsonApiContentWithAnotherParameterOrAnExtensionIs415(string $contentType): void
+    {
+        try {
+            (new JsonBody())->read(self::request('{"data":{"type":"orders"}}', ['Content-Type' => $contentType]));
+            self::fail('a RequestRejectedException was expected');
+        } catch (RequestRejectedException $error) {
+            self::assertSame(415, $error->status->code());
+            self::assertSame(['Accept' => 'application/vnd.api+json'], $error->headers);
+            self::assertSame('[REST_4501] JSON:API content takes no media type parameter but "ext" and "profile", and no extension.', $error->getMessage());
+        }
+    }
+
+    #[Test]
+    public function aReaderThatDoesNotTakeJsonApiRefusesItAsAnyOtherType(): void
+    {
+        $this->expectExceptionObject(UnsupportedMediaTypeException::notAccepted(['application/json']));
+
+        (new JsonBody(structuredSuffix: false))->read(self::request('{}', ['Content-Type' => 'application/vnd.api+json; charset=utf-8']));
     }
 
     #[Test]

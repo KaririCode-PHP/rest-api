@@ -4,6 +4,58 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] — 2026-12-18
+
+Caching, PATCH, the JSON:API media type parameters, and discovery
+(ADR-008 to ADR-011). Nothing a 2.0 caller uses is removed or renamed.
+
+### Added
+
+- `ValueObject\CachePolicy` (`noStore()`, `revalidate()`, `fresh()`,
+  `private` when asked): `Responder::ok()` and `created()` take one and
+  write its Cache-Control; the 304 of `ok()` repeats it next to ETag and
+  Vary (RFC 9110 §15.4.5) (ADR-008).
+- `Responder::accepted()`: 202 with the status of work still running, its
+  monitor as Location and Content-Location, and Retry-After when given;
+  `Responder::noContent()`: 204, with the ETag when given (ADR-008).
+- `Core\PatchBody` and `Enum\PatchFormat`: PATCH with JSON Merge Patch
+  (RFC 7396) and JSON Patch (RFC 6902), read within the limits of
+  `JsonBody`, with the statuses of RFC 5789 §2.2; new codes 4507
+  (`MalformedPatchException`, 400), 4508 (`UnprocessablePatchException`,
+  422) and 4521 (`PatchConflictException`, 409), and
+  `UnsupportedMediaTypeException::notAPatch()` (415 with Accept-Patch)
+  (ADR-010). `RestApiServiceProvider` binds a `PatchBody`.
+- `Integration\Http\DeprecationMiddleware`: Deprecation (RFC 9745),
+  Sunset (RFC 8594) and the deprecation link on the routes it guards
+  (ADR-011).
+- `Integration\Http\ApiCatalog`: the API catalog at
+  `/.well-known/api-catalog` (RFC 9727), a linkset of the APIs of the host
+  and their service-desc, service-doc, service-meta and status links, with
+  a strong ETag (ADR-011).
+- `UnsupportedMediaTypeException::jsonApiParameters()` and the
+  `RestConfigurationException` rules of the new parts.
+
+### Changed
+
+- A JSON:API Accept range no longer names its `profile`, which a server
+  that does not recognize it ignores, nor an `ext` without extensions: a
+  client that asks for a profile gets the representation instead of 406
+  (ADR-009).
+- `JsonBody` refuses JSON:API content with a media type parameter other
+  than `ext` and `profile`, `charset` included, or with an extension, with
+  415 (ADR-009). Plain JSON keeps its charset.
+- The reading of request content moves to the internal `Core\Content`,
+  which `JsonBody` and `PatchBody` share; the rules do not change.
+- The request lane counts fewer instructions: 13,720,180 under OPcache
+  against 13,801,065 for 2.0.0, and 16,462,499 under the JIT against
+  19,704,499, both on PHP 8.4.29. The committed baseline, of PHP 8.4.28,
+  is refreshed on the reference build.
+
+### Fixed
+
+- The README and ADR-004 named kariricode/http ^5.0 and kariricode/hateoas
+  ^2.0; `composer.json` requires ^6.0.1 and ^3.0.
+
 ## [2.0.0] — 2026-12-18
 
 Conformance with KaririCode Specification 4.8.1: each failure has its own

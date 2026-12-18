@@ -17,6 +17,7 @@ use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\ValueObject\CachePolicy;
 use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\MediaType;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -31,15 +32,17 @@ use Psr\Http\Message\StreamFactoryInterface;
 /**
  * Negotiates the format from the Accept header, renders the resource with
  * kariricode/hateoas, and writes the response: `Content-Type`, `Vary:
- * Accept`, a strong `ETag` of the content and, when the handler gives it,
- * `Last-Modified`. For a GET or a HEAD, `ok()` evaluates the
- * preconditions of the request against them first, so a client that holds
- * the representation gets 304 with the ETag and Vary it would have had,
- * and an If-Match that does not hold gets 412; a handler that changes the
- * resource checks its preconditions before the change, with
- * `Preconditions::assert()`. `created()` answers 201 with the new resource and its
- * Location. A format the client does not accept is 406, listing the ones
- * the resource has.
+ * Accept`, a strong `ETag` of the content and, when the handler gives
+ * them, `Last-Modified` and the `Cache-Control` of a CachePolicy. For a
+ * GET or a HEAD, `ok()` evaluates the preconditions of the request against
+ * them first, so a client that holds the representation gets 304 with the
+ * ETag, Vary and Cache-Control it would have had, and an If-Match that
+ * does not hold gets 412; a handler that changes the resource checks its
+ * preconditions before the change, with `Preconditions::assert()`.
+ * `created()` answers 201 with the new resource and its Location,
+ * `accepted()` 202 with the status of work still running and the URI of
+ * its monitor, `noContent()` 204. A format the client does not accept is
+ * 406, listing the ones the resource has.
  *
  * Preconditions: at least one format, each once.
  *
@@ -50,10 +53,11 @@ use Psr\Http\Message\StreamFactoryInterface;
  * Example:
  *
  *     $responder = new Responder();
- *     return $responder->ok($request, $order, lastModified: $row->updatedAt);
+ *     return $responder->ok($request, $order, lastModified: $row->updatedAt, cache: CachePolicy::revalidate());
  *
- * References: RFC 9110 §8.8.2, §8.8.3, §12.1, §12.5.5, §13.2.2, §15.3.2,
- * §15.4.5; ADR-003; ADR-004.
+ * References: RFC 9110 §8.7, §8.8.2, §8.8.3, §10.2.3, §12.1, §12.5.5,
+ * §13.2.2, §15.3.2, §15.3.3, §15.3.5, §15.4.5; RFC 9111 §5.2; ADR-003;
+ * ADR-004; ADR-008.
  *
  * @api
  */
@@ -89,12 +93,12 @@ final readonly class Responder
 
     /**
      * 200 with the representation, or 304 when the request's preconditions
-     * say the client holds it.
+     * say the client holds it; both carry the cache policy, when given.
      *
      * @throws RequestRejectedException 4500 when no format is acceptable, 4506 for a malformed precondition
      * @throws PreconditionFailedException 4520 for a precondition that does not hold
      */
-    public function ok(ServerRequestInterface $request, Resource|ResourceCollection $representation, ?DateTimeInterface $lastModified = null): ResponseInterface
+    public function ok(ServerRequestInterface $request, Resource|ResourceCollection $representation, ?DateTimeInterface $lastModified = null, ?CachePolicy $cache = null): ResponseInterface
     {
         $format = $this->format($request);
         $content = $this->content(format: $format, representation: $representation);
@@ -102,13 +106,15 @@ final readonly class Responder
         $read = in_array(needle: $request->getMethod(), haystack: ['GET', 'HEAD'], strict: true);
         $outcome = $read ? (new Preconditions())->evaluate(request: $request, current: $tag, lastModified: $lastModified) : Outcome::Proceed;
 
-        return match ($outcome) {
+        $response = match ($outcome) {
             Outcome::NotModified => $this->responses->createResponse(StatusCode::NotModified->code())
                 ->withHeader('ETag', $tag->field)
                 ->withHeader('Vary', 'Accept'),
             Outcome::PreconditionFailed => throw PreconditionFailedException::failed(),
-            default => $this->write(status: StatusCode::Ok, format: $format, content: $content, lastModified: $lastModified),
+            default => self::dated(response: $this->write(status: StatusCode::Ok, format: $format, content: $content), lastModified: $lastModified),
         };
+
+        return self::cached(response: $response, cache: $cache);
     }
 
     /**
@@ -116,12 +122,48 @@ final readonly class Responder
      *
      * @throws RequestRejectedException 4500 when no format is acceptable
      */
-    public function created(ServerRequestInterface $request, Resource $resource, string $location): ResponseInterface
+    public function created(ServerRequestInterface $request, Resource $resource, string $location, ?CachePolicy $cache = null): ResponseInterface
     {
         $format = $this->format($request);
         $content = $this->content(format: $format, representation: $resource);
+        $response = $this->write(status: StatusCode::Created, format: $format, content: $content)->withHeader('Location', $location);
 
-        return $this->write(status: StatusCode::Created, format: $format, content: $content, lastModified: null)->withHeader('Location', $location);
+        return self::cached(response: $response, cache: $cache);
+    }
+
+    /**
+     * 202: the request is accepted and its work goes on after the
+     * response. The content is the status of that work; the monitor is the
+     * URI where the client follows it, written as Location and as the
+     * Content-Location of that status, with Retry-After in seconds when
+     * the handler knows when to ask again.
+     *
+     * @throws RequestRejectedException 4500 when no format is acceptable
+     * @throws RestConfigurationException 4570 for a negative Retry-After
+     */
+    public function accepted(ServerRequestInterface $request, Resource $status, string $monitor, ?int $retryAfter = null): ResponseInterface
+    {
+        if ($retryAfter !== null && $retryAfter < 0) {
+            throw RestConfigurationException::retryAfterNegative();
+        }
+
+        $format = $this->format($request);
+        $response = $this->write(status: StatusCode::Accepted, format: $format, content: $this->content(format: $format, representation: $status))
+            ->withHeader('Location', $monitor)
+            ->withHeader('Content-Location', $monitor);
+
+        return $retryAfter === null ? $response : $response->withHeader('Retry-After', (string) $retryAfter);
+    }
+
+    /**
+     * 204: the request succeeded and there is no content; the ETag of the
+     * resource's new representation, when the handler gives it.
+     */
+    public function noContent(?EntityTag $tag = null): ResponseInterface
+    {
+        $response = $this->responses->createResponse(StatusCode::NoContent->code());
+
+        return $tag === null ? $response : $response->withHeader('ETag', $tag->field);
     }
 
     /** @throws RestConfigurationException 4570 for something else than Format */
@@ -148,14 +190,22 @@ final readonly class Responder
         return json_encode($document, self::JSON);
     }
 
-    private function write(StatusCode $status, Format $format, string $content, ?DateTimeInterface $lastModified): ResponseInterface
+    private static function dated(ResponseInterface $response, ?DateTimeInterface $lastModified): ResponseInterface
     {
-        $response = $this->responses->createResponse($status->code())
+        return $lastModified === null ? $response : $response->withHeader('Last-Modified', HttpDate::write($lastModified));
+    }
+
+    private static function cached(ResponseInterface $response, ?CachePolicy $cache): ResponseInterface
+    {
+        return $cache === null ? $response : $response->withHeader('Cache-Control', $cache->field);
+    }
+
+    private function write(StatusCode $status, Format $format, string $content): ResponseInterface
+    {
+        return $this->responses->createResponse($status->code())
             ->withHeader('Content-Type', $format->value)
             ->withHeader('Vary', 'Accept')
             ->withHeader('ETag', EntityTag::ofContent($content)->field)
             ->withBody($this->streams->createStream($content));
-
-        return $lastModified === null ? $response : $response->withHeader('Last-Modified', HttpDate::write($lastModified));
     }
 }

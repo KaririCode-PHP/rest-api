@@ -8,6 +8,7 @@ use JsonException;
 use KaririCode\Exception\ConfigurationException;
 use KaririCode\Exception\ConflictException;
 use KaririCode\Exception\ProtocolException;
+use KaririCode\Exception\ValidationException;
 use KaririCode\RestApi\Exception\RestException;
 use PhpToken;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -37,13 +38,13 @@ final class SpecConformanceTest extends TestCase
     private const string NAMESPACE = 'KaririCode\RestApi';
 
     /** The families of kariricode/exception the mistakes of this package belong to (ADR-005). */
-    private const array FAMILIES = [ConfigurationException::class, ConflictException::class, ProtocolException::class];
+    private const array FAMILIES = [ConfigurationException::class, ConflictException::class, ProtocolException::class, ValidationException::class];
 
-    /** The types only the package itself uses: the readers of the Accept, If-Match and date fields, and a media range (SPEC-001 §2). */
-    private const array INTERNAL = ['Core/AcceptHeader.php', 'Core/HttpDate.php', 'ValueObject/EntityTags.php', 'ValueObject/MediaRange.php'];
+    /** The types only the package itself uses: the readers of the Accept, If-Match and date fields, of request content and of JSON Patch, and a media range (SPEC-001 §2). */
+    private const array INTERNAL = ['Core/AcceptHeader.php', 'Core/Content.php', 'Core/HttpDate.php', 'Core/JsonPatch.php', 'ValueObject/EntityTags.php', 'ValueObject/MediaRange.php'];
 
-    /** ARFA 1.3 E-003: the enums whose values an outside contract reads, the formats by their media types and the error codes. */
-    private const array BACKED_ENUMS = ['Enum/Format.php', 'Exception/RestCode.php'];
+    /** ARFA 1.3 E-003: the enums whose values an outside contract reads, the formats and the patch formats by their media types and the error codes. */
+    private const array BACKED_ENUMS = ['Enum/Format.php', 'Enum/PatchFormat.php', 'Exception/RestCode.php'];
 
     /**
      * Where each namespace from outside the package may be imported (§31,
@@ -56,9 +57,9 @@ final class SpecConformanceTest extends TestCase
     private const array IMPORTS = [
         'KaririCode\\Contract' => ['Provider/'],
         'KaririCode\\Exception' => ['Exception/', 'Integration/Http/RestProblemMiddleware.php'],
-        'KaririCode\\Hateoas' => ['Core/Responder.php', 'Integration/Http/RequestPageLinks.php'],
+        'KaririCode\\Hateoas' => ['Core/Responder.php', 'Integration/Http/ApiCatalog.php', 'Integration/Http/DeprecationMiddleware.php', 'Integration/Http/RequestPageLinks.php'],
         'KaririCode\\Http' => ['Core/Responder.php', 'Exception/', 'Integration/Http/'],
-        'Psr\\Http' => ['Core/JsonBody.php', 'Core/Preconditions.php', 'Core/Responder.php', 'Integration/Http/'],
+        'Psr\\Http' => ['Core/Content.php', 'Core/JsonBody.php', 'Core/PatchBody.php', 'Core/Preconditions.php', 'Core/Responder.php', 'Integration/Http/'],
     ];
 
     private const array ADR_SECTIONS = ['Context', 'Decision', 'Consequences', 'Alternatives Considered', 'References'];
@@ -93,7 +94,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(27, self::types(), 'src/ holds the 27 types of SPEC-001 §2');
+        self::assertCount(37, self::types(), 'src/ holds the 37 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -329,7 +330,7 @@ final class SpecConformanceTest extends TestCase
             }
         }
 
-        self::assertSame(3, $enums);
+        self::assertSame(4, $enums);
     }
 
     /** A pattern anchors its end with `\z`: `$` also matches before a trailing newline. */
@@ -394,9 +395,9 @@ final class SpecConformanceTest extends TestCase
         sort($exceptions);
 
         self::assertSame([
-            'ContentTooLargeException', 'MalformedContentException', 'MalformedPreconditionException', 'NotAcceptableException',
-            'PreconditionFailedException', 'PreconditionRequiredException', 'RestConfigurationException', 'UnsupportedContentCodingException',
-            'UnsupportedMediaTypeException',
+            'ContentTooLargeException', 'MalformedContentException', 'MalformedPatchException', 'MalformedPreconditionException', 'NotAcceptableException',
+            'PatchConflictException', 'PreconditionFailedException', 'PreconditionRequiredException', 'RestConfigurationException', 'UnprocessablePatchException',
+            'UnsupportedContentCodingException', 'UnsupportedMediaTypeException',
         ], $exceptions, 'one final class per RestCode case (ADR-006)');
     }
 
@@ -515,7 +516,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(7, $adrs);
+        self::assertCount(11, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);

@@ -1,7 +1,8 @@
-# SPEC-001 — kariricode/rest-api 2.0.0
+# SPEC-001 — kariricode/rest-api 2.1.0
 
 **Status:** Accepted
-**Date:** 2026-12-18 (first written 2026-12-17)
+**Date:** 2026-12-18 (first written 2026-12-17; 2.1.0 adds §5.1 and the
+rules of ADR-008 to ADR-011)
 **Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
@@ -22,7 +23,11 @@ as problem details. It follows these editions:
 | RFC 9457, Problem Details for HTTP APIs | July 2023 | the error document |
 | RFC 8259, JSON | December 2017 | request content |
 | RFC 6839 | January 2013 | the `+json` structured syntax suffix |
-| draft-kelly-json-hal-11; JSON:API | October 2023; 1.1 | the formats, written by kariricode/hateoas |
+| draft-kelly-json-hal-11; JSON:API | October 2023; 1.1 | the formats, written by kariricode/hateoas; JSON:API's `ext` and `profile` |
+| RFC 9111, HTTP Caching | June 2022 | the cache policy |
+| RFC 5789; RFC 7396; RFC 6902; RFC 6901 | March 2010; October 2014; April 2013; April 2013 | PATCH, JSON Merge Patch, JSON Patch, JSON Pointer |
+| RFC 9745; RFC 8594 | March 2025; May 2019 | Deprecation, Sunset |
+| RFC 9727; RFC 9264; RFC 8631 | June 2025; July 2022; July 2019 | the API catalog, linksets, service-desc and its relations |
 
 The package does not route, persist, authorize, validate business rules or
 send responses: a handler calls its parts and returns the response they
@@ -33,19 +38,25 @@ write (ADR-001).
 | Type | Tier | Role |
 |---|---|---|
 | `Core\Negotiator` | `@api` | proactive negotiation over the offered media types |
-| `Core\Responder` | `@api` | 200, 304 or 201, negotiated, with Content-Type, Vary, ETag and Last-Modified |
+| `Core\Responder` | `@api` | 200, 304, 201 or 202, negotiated, with Content-Type, Vary, ETag, Last-Modified and Cache-Control; 204 |
 | `Core\JsonBody` | `@api` | the content of a request as a JSON object or array |
+| `Core\PatchBody` | `@api` | the patch document of a PATCH, applied to the resource |
+| `Core\Content`, `Core\JsonPatch` | `@internal` | the reading JsonBody and PatchBody share; the operations of JSON Patch |
 | `Core\Preconditions` | `@api` | the preconditions of a request: evaluated, or asserted |
 | `Core\AcceptHeader`, `Core\HttpDate` | `@internal` | the readers of the Accept field and of HTTP dates |
 | `ValueObject\MediaType` | `@api` | a media type: type, subtype, parameters |
 | `ValueObject\EntityTag` | `@api` | an entity tag, strong or weak |
+| `ValueObject\CachePolicy` | `@api` | the Cache-Control a response carries |
 | `ValueObject\MediaRange`, `ValueObject\EntityTags` | `@internal` | a range of Accept; the tags of If-Match and If-None-Match |
 | `Enum\Format` | `@api` | HAL, JSON:API and JSON, by their media types |
 | `Enum\Outcome` | `@api` | what the preconditions decide |
+| `Enum\PatchFormat` | `@api` | JSON Merge Patch and JSON Patch, by their media types |
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
 | `Integration\Http\RequestPageLinks` | `@api` | the links of a page on the request's path and query |
+| `Integration\Http\DeprecationMiddleware` | `@api` | Deprecation, Sunset and the deprecation link on the responses of the routes it guards |
+| `Integration\Http\ApiCatalog` | `@api` | the API catalog of the host at `/.well-known/api-catalog` |
 | `Provider\RestApiServiceProvider` | `@api` | binds one setup of the parts into a container |
-| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and nine final exceptions, one per code | `@api` | §8 (ADR-006) |
+| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and twelve final exceptions, one per code | `@api` | §8 (ADR-006) |
 
 Every type but the exceptions is `final readonly`; nothing holds static
 state. Settings are checked in the constructors (SpecConformanceTest).
@@ -78,6 +89,10 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   no offered type is acceptable, `negotiate()` returns null (NegotiatorTest).
 - A negotiator MUST be given a list of `MediaType`, at least one, each
   essence once (4570) (NegotiatorTest).
+- A JSON:API range (`application/vnd.api+json`) MUST NOT name its
+  `profile`, nor an `ext` without extensions; any other parameter, an
+  extension included, keeps the instance from matching, which JSON:API 1.1
+  reads as ignoring it (ADR-009) (NegotiatorTest).
 
 ## 4. Responses
 
@@ -96,6 +111,16 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   made it (ResponderTest).
 - When no format is acceptable, the response MUST be 406, naming the
   formats the resource has (4500) (ResponderTest).
+- `ok()` and `created()` MUST write the `Cache-Control` of the
+  `CachePolicy` they are given, and nothing without one; a 304 of `ok()`
+  MUST carry it next to ETag and Vary (RFC 9110 §15.4.5) (ResponderTest).
+  `CachePolicy` writes `no-store`, `no-cache` or `max-age=N`, with
+  `private, ` in front when asked; N MUST be from 0 to 2^31 (4570)
+  (CachePolicyTest).
+- `accepted()` MUST write 202 with the negotiated status representation,
+  its ETag and Vary, the monitor as `Location` and `Content-Location`, and
+  `Retry-After` when given; a negative delay is 4570. `noContent()` MUST
+  write 204 without content, with the ETag when given (ResponderTest).
 - `Format::Json` writes the HAL object under `application/json`
   (ResponderTest).
 
@@ -119,6 +144,33 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   (JsonBodyTest).
 - `maxBytes` MUST be 1 or more and `maxDepth` from 1 to 512; the media
   types MUST be a list of at least one that parses (4570) (JsonBodyTest).
+- When the reader takes JSON:API content, a Content-Type with a parameter
+  other than `ext` and `profile`, or with an extension, MUST be refused
+  with 415 and `Accept: application/vnd.api+json` (4501) (ADR-009)
+  (JsonBodyTest).
+
+## 5.1. Patch documents
+
+- `PatchBody` MUST read the Content-Type as one of the formats it is
+  given, `application/merge-patch+json` and `application/json-patch+json`
+  by default, with a charset, when given, of UTF-8; otherwise 415 with
+  `Accept-Patch` and `Accept` listing the formats (4501). Content coding
+  and limits are read as by `JsonBody` (4505, 4502, 4503) (PatchBodyTest).
+- A merge patch MUST merge as RFC 7396 §2 says: an object merges member
+  by member, null removes one, anything else replaces the target; the
+  patch keeps `{}` apart from `[]` (PatchBodyTest).
+- A JSON Patch MUST be read whole against RFC 6902 before any operation
+  runs: not an array of objects, an operation without the members its
+  `op` needs, a `path` or `from` that is not a JSON Pointer, or a move
+  into its own children is 400 (4507). The operations MUST then run in
+  order, ignoring members they do not define; a location that does not
+  exist, an index out of range or beyond the end, `-` outside an add, or
+  a test that does not hold is 409 (4521), and no operation applies. A
+  test compares numbers by value, objects without regard to member order,
+  arrays in order (PatchBodyTest).
+- A result that is not a JSON object or array MUST be 422 (4508). The
+  formats and limits MUST be a list of `PatchFormat`, at least one, each
+  once, and limits as `JsonBody`'s (4570) (PatchBodyTest).
 
 ## 6. Conditional requests
 
@@ -161,8 +213,21 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   `PageLinks` on the request's path, `/` when empty, keeping its query
   (RequestPageLinksTest).
 - `RestApiServiceProvider` MUST bind the responder, the JSON reader, the
-  preconditions and the problem middleware it is given, and a
-  `RequestPageLinks`, as instances (RestApiServiceProviderTest).
+  preconditions, the problem middleware and the patch reader it is given,
+  and a `RequestPageLinks`, as instances (RestApiServiceProviderTest).
+- `DeprecationMiddleware` MUST write `Deprecation: @<seconds>` on the
+  response the handler returns, `Sunset` as an IMF-fixdate when given, and
+  add a Link with `rel="deprecation"` to the policy when given, after the
+  handler's own; a sunset before the deprecation is 4570 (ADR-011)
+  (DeprecationMiddlewareTest).
+- `ApiCatalog` MUST answer `application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"`
+  with a first entry anchored at the catalog that names each API with
+  `item`, then one entry per API with its links grouped by relation, each
+  target with `href` and, when given, `type`, `title` and `hreflang` as an
+  array; a Link with `rel="api-catalog"` to itself; a strong ETag, with
+  304 for a client that holds it and 412 for an If-Match that does not
+  hold; HEAD without content. APIs that are not a map of lists of
+  non-templated `Link` are 4570 (ADR-011) (ApiCatalogTest).
 
 ## 8. Errors
 
@@ -180,7 +245,11 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 - **304 after rendering.** `Responder::ok()` builds the content to hash it;
   a handler that knows a version cheaply evaluates `Preconditions` first.
 - **One format family.** HAL, JSON:API and JSON; a format outside
-  kariricode/hateoas is not offered.
+  kariricode/hateoas is not offered, and no JSON:API extension is applied
+  (ADR-009).
+- **PHP arrays for JSON.** A patched resource is held as associative
+  arrays: an object whose member names are 0 to n-1 in order reads as an
+  array, and the empty array as an object (ADR-010).
 - **No compressed content.** A request with a content coding is refused.
 - **No weak ETags written.** `Responder` writes strong tags only.
 - **Offset pages.** `RequestPageLinks` writes the page links of

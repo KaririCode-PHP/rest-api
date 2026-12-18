@@ -9,10 +9,13 @@ use KaririCode\Http\Core\Message\Response;
 use KaririCode\Http\Core\Message\ServerRequest;
 use KaririCode\RestApi\Exception\ContentTooLargeException;
 use KaririCode\RestApi\Exception\MalformedContentException;
+use KaririCode\RestApi\Exception\MalformedPatchException;
 use KaririCode\RestApi\Exception\NotAcceptableException;
+use KaririCode\RestApi\Exception\PatchConflictException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
 use KaririCode\RestApi\Exception\PreconditionRequiredException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\Exception\UnprocessablePatchException;
 use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
 use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
@@ -36,6 +39,9 @@ use Throwable;
 #[UsesClass(PreconditionRequiredException::class)]
 #[UsesClass(PreconditionFailedException::class)]
 #[UsesClass(RestConfigurationException::class)]
+#[UsesClass(MalformedPatchException::class)]
+#[UsesClass(UnprocessablePatchException::class)]
+#[UsesClass(PatchConflictException::class)]
 final class RestProblemMiddlewareTest extends TestCase
 {
     private static function throwing(Throwable $error): RequestHandlerInterface
@@ -62,6 +68,10 @@ final class RestProblemMiddlewareTest extends TestCase
         yield '428' => [PreconditionRequiredException::ifMatchMissing(), 428, 'Precondition Required', 'REST_4504', 'The request must be conditional to change the resource: send If-Match with the entity tag you hold.', []];
         // A conflict shows the text of its family, never its own (Failure, CWE-209).
         yield '412' => [PreconditionFailedException::failed(), 412, 'Precondition Failed', 'REST_4520', 'The resource changed after it was read; read it again and retry.', []];
+        yield '415 for a PATCH' => [UnsupportedMediaTypeException::notAPatch(['application/merge-patch+json']), 415, 'Unsupported Media Type', 'REST_4501', 'A PATCH request carries a patch document: "application/merge-patch+json", in UTF-8.', ['Accept-Patch' => 'application/merge-patch+json', 'Accept' => 'application/merge-patch+json']];
+        yield '400 for a patch' => [MalformedPatchException::notOperations(), 400, 'Bad Request', 'REST_4507', 'A JSON Patch document is an array of operations, each a JSON object.', []];
+        yield '422' => [UnprocessablePatchException::notAContainer(), 422, 'Unprocessable Content', 'REST_4508', 'The patched resource is not a JSON object or array.', []];
+        yield '409' => [PatchConflictException::testFailed(0), 409, 'Conflict', 'REST_4521', 'The resource changed after it was read; read it again and retry.', []];
     }
 
     /** @param array<string, string> $headers */

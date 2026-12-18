@@ -13,10 +13,12 @@ use KaririCode\Http\Enum\StatusCode;
 
 /**
  * The application set the package up wrong: an entity tag or a media type
- * out of the grammar, the offered media types or the formats that are not
- * a list of their type, the limits of JsonBody, or the media types it
- * reads. The answer is 500, so the problem middleware leaves it to the
- * application's error handling.
+ * out of the grammar, the offered media types, the formats or the patch
+ * formats that are not a list of their type, the limits of JsonBody or
+ * PatchBody, the media types JsonBody reads, a cache policy or a
+ * Retry-After out of range, a sunset before its deprecation, or an API
+ * catalog that is not a map of links. The answer is 500, so
+ * the problem middleware leaves it to the application's error handling.
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Configuration failure, code REST_4570
@@ -87,5 +89,35 @@ final class RestConfigurationException extends ConfigurationException implements
     public static function mediaTypesNotMediaTypes(): self
     {
         return new self('The media types JsonBody reads are a list of at least one media type, such as "application/json".');
+    }
+
+    public static function cacheSecondsOutOfRange(): self
+    {
+        return new self('A cache policy keeps a response fresh for 0 to 2147483648 seconds (RFC 9111 §1.2.2).');
+    }
+
+    public static function retryAfterNegative(): self
+    {
+        return new self('Retry-After is a number of seconds, 0 or more (RFC 9110 §10.2.3).');
+    }
+
+    public static function patchFormatsNotPatchFormats(): self
+    {
+        return new self('The patch formats are a list of PatchFormat, at least one, each once.');
+    }
+
+    public static function patchBodyLimits(): self
+    {
+        return new self('PatchBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.');
+    }
+
+    public static function sunsetBeforeDeprecation(): self
+    {
+        return new self('A resource is not sunset before it is deprecated (RFC 9745 §3).');
+    }
+
+    public static function catalogNotLinks(): self
+    {
+        return new self('An API catalog maps the URI of each API to a list of hateoas Link that are not templated.');
     }
 }

@@ -22,6 +22,7 @@ use KaririCode\RestApi\Exception\MalformedPreconditionException;
 use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\ValueObject\CachePolicy;
 use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\EntityTags;
 use KaririCode\RestApi\ValueObject\MediaRange;
@@ -47,6 +48,7 @@ use Psr\Http\Message\ResponseInterface;
 #[UsesClass(MalformedPreconditionException::class)]
 #[UsesClass(PreconditionFailedException::class)]
 #[UsesClass(RestConfigurationException::class)]
+#[UsesClass(CachePolicy::class)]
 final class ResponderTest extends TestCase
 {
     private Resource $order;
@@ -101,6 +103,81 @@ final class ResponderTest extends TestCase
 
         $since = $responder->ok(new ServerRequest('HEAD', '/orders/7', ['If-Modified-Since' => 'Wed, 16 Dec 2026 10:00:00 GMT']), $this->order, new DateTimeImmutable('2026-12-16 10:00:00 UTC'));
         self::assertSame(304, $since->getStatusCode());
+    }
+
+    #[Test]
+    public function theCachePolicyLabelsThe200AndIsRepeatedOnThe304(): void
+    {
+        $responder = new Responder();
+        $first = $responder->ok(new ServerRequest('GET', '/orders/7'), $this->order, cache: CachePolicy::fresh(60, private: true));
+        $again = $responder->ok(new ServerRequest('GET', '/orders/7', ['If-None-Match' => $first->getHeaderLine('ETag')]), $this->order, cache: CachePolicy::fresh(60, private: true));
+
+        self::assertSame('private, max-age=60', $first->getHeaderLine('Cache-Control'));
+        self::assertSame(304, $again->getStatusCode());
+        self::assertSame(['ETag' => [$first->getHeaderLine('ETag')], 'Vary' => ['Accept'], 'Cache-Control' => ['private, max-age=60']], $again->getHeaders());
+    }
+
+    #[Test]
+    public function withoutAPolicyNoCacheControlIsWritten(): void
+    {
+        $response = (new Responder())->ok(new ServerRequest('GET', '/orders/7'), $this->order);
+
+        self::assertFalse($response->hasHeader('Cache-Control'));
+    }
+
+    #[Test]
+    public function aCreatedResourceCarriesItsPolicyToo(): void
+    {
+        $response = (new Responder())->created(new ServerRequest('POST', '/orders'), $this->order, '/orders/7', CachePolicy::noStore());
+
+        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+    }
+
+    #[Test]
+    public function acceptedWorkIs202WithItsStatusAndMonitor(): void
+    {
+        $status = new Resource(['state' => 'running'], [new Link('self', '/jobs/9')]);
+        $response = (new Responder())->accepted(new ServerRequest('POST', '/reports', ['Accept' => 'application/hal+json']), $status, '/jobs/9', retryAfter: 5);
+
+        self::assertSame(202, $response->getStatusCode());
+        self::assertSame('/jobs/9', $response->getHeaderLine('Location'));
+        self::assertSame('/jobs/9', $response->getHeaderLine('Content-Location'));
+        self::assertSame('5', $response->getHeaderLine('Retry-After'));
+        self::assertSame('application/hal+json', $response->getHeaderLine('Content-Type'));
+        self::assertSame('Accept', $response->getHeaderLine('Vary'));
+        self::assertSame('{"state":"running","_links":{"self":{"href":"/jobs/9"}}}', (string) $response->getBody());
+        self::assertSame(EntityTag::ofContent((string) $response->getBody())->field, $response->getHeaderLine('ETag'));
+    }
+
+    #[Test]
+    public function acceptedWorkWithoutADelayHasNoRetryAfter(): void
+    {
+        $response = (new Responder())->accepted(new ServerRequest('POST', '/reports'), new Resource(['state' => 'queued']), '/jobs/9', retryAfter: 0);
+        $plain = (new Responder())->accepted(new ServerRequest('POST', '/reports'), new Resource(['state' => 'queued']), '/jobs/9');
+
+        self::assertSame('0', $response->getHeaderLine('Retry-After'));
+        self::assertFalse($plain->hasHeader('Retry-After'));
+    }
+
+    #[Test]
+    public function aNegativeRetryAfterIsASettingOutOfRange(): void
+    {
+        $this->expectExceptionObject(RestConfigurationException::retryAfterNegative());
+
+        (new Responder())->accepted(new ServerRequest('POST', '/reports'), new Resource(['state' => 'queued']), '/jobs/9', retryAfter: -1);
+    }
+
+    #[Test]
+    public function noContentIs204WithTheTagWhenGiven(): void
+    {
+        $tag = EntityTag::ofContent('{"total":12.0}');
+        $empty = (new Responder())->noContent();
+        $tagged = (new Responder())->noContent($tag);
+
+        self::assertSame(204, $empty->getStatusCode());
+        self::assertSame([], $empty->getHeaders());
+        self::assertSame('', (string) $empty->getBody());
+        self::assertSame(['ETag' => [$tag->field]], $tagged->getHeaders());
     }
 
     #[Test]
