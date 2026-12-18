@@ -11,6 +11,7 @@ use KaririCode\RestApi\Exception\ContentTooLargeException;
 use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
 use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -21,7 +22,10 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 
 #[CoversClass(JsonBody::class)]
-#[CoversClass(RequestRejectedException::class)]
+#[CoversClass(ContentTooLargeException::class)]
+#[CoversClass(MalformedContentException::class)]
+#[CoversClass(UnsupportedMediaTypeException::class)]
+#[CoversClass(UnsupportedContentCodingException::class)]
 #[CoversClass(RestConfigurationException::class)]
 #[UsesClass(MediaType::class)]
 final class JsonBodyTest extends TestCase

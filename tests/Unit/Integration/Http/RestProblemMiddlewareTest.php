@@ -12,7 +12,6 @@ use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
 use KaririCode\RestApi\Exception\PreconditionRequiredException;
-use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
 use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
 use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
@@ -29,7 +28,12 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Throwable;
 
 #[CoversClass(RestProblemMiddleware::class)]
-#[UsesClass(RequestRejectedException::class)]
+#[UsesClass(NotAcceptableException::class)]
+#[UsesClass(UnsupportedMediaTypeException::class)]
+#[UsesClass(UnsupportedContentCodingException::class)]
+#[UsesClass(ContentTooLargeException::class)]
+#[UsesClass(MalformedContentException::class)]
+#[UsesClass(PreconditionRequiredException::class)]
 #[UsesClass(PreconditionFailedException::class)]
 #[UsesClass(RestConfigurationException::class)]
 final class RestProblemMiddlewareTest extends TestCase

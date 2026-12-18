@@ -18,9 +18,9 @@ use KaririCode\RestApi\Core\Negotiator;
 use KaririCode\RestApi\Core\Preconditions;
 use KaririCode\RestApi\Core\Responder;
 use KaririCode\RestApi\Enum\Format;
+use KaririCode\RestApi\Exception\MalformedPreconditionException;
 use KaririCode\RestApi\Exception\NotAcceptableException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
-use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
 use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\EntityTags;
@@ -43,7 +43,8 @@ use Psr\Http\Message\ResponseInterface;
 #[UsesClass(EntityTag::class)]
 #[UsesClass(EntityTags::class)]
 #[UsesClass(HttpDate::class)]
-#[UsesClass(RequestRejectedException::class)]
+#[UsesClass(NotAcceptableException::class)]
+#[UsesClass(MalformedPreconditionException::class)]
 #[UsesClass(PreconditionFailedException::class)]
 #[UsesClass(RestConfigurationException::class)]
 final class ResponderTest extends TestCase

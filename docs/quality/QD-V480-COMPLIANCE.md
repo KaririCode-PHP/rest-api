@@ -1,31 +1,30 @@
-# QD-V460-COMPLIANCE: kariricode/rest-api
+# QD-V480-COMPLIANCE: kariricode/rest-api
 
-Quality record against KaririCode Specification 4.6.0 (§29.4), written from
-measured runs: the CI run of `main` at `cbdac0c3e6a269b9b2abe58c6fbd4462312b9e88`
-(2026-12-17), [run 50012048701](https://github.com/KaririCode-PHP/rest-api/actions/runs/50012048701), on PHP 8.4.28 with KaririCode Devkit
-1.8.0 (`kcode.phar`, SHA-256
-`ceb1ad0875cf3ddeea85d073d5339d8b768903a0b3b40a8b9b3ce059338d025d`) and the
-tools locked in `devkit.lock`. The component version is 1.0.0, released
-from this revision.
+Quality record against KaririCode Specification 4.8.1 (§29.4), written from
+measured runs: a local run of the pull request at `cead642a7958d91cf45ac8a4a90e4e51bed0e9d7`
+(2026-12-18), on PHP 8.4.28 with KaririCode Devkit 1.9.0 (`kcode.phar`, SHA-256
+`a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b`) and the
+tools locked in `devkit.lock`; the CI run of `main` replaces it before
+the release.
 
 **Status: PASS** — every §29.1 check that applies ran and passed.
 
-**Standards:** Specification 4.6.0; ARFA 1.3 level 1; ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`).
+**Standards:** Specification 4.8.1; ARFA 1.3 level 1; ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`).
 
 ## Gates (§29.1)
 
 | Check | Command | Budget | Measured | Result |
 |---|---|---|---|---|
-| Code style | `composer cs-check` | 0 files to fix, @PER-CS3x0 | Found 0 of 36 files to fix | pass |
+| Code style | `composer cs-check` | 0 files to fix, @PER-CS3x0 | Found 0 of 46 files to fix | pass |
 | Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
 | Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
-| Complexity | `composer complexity` | §13 budgets | 67 methods within the §13 budgets of the Specification 4.6.0; 0 accepted breaches | pass |
-| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 20 file(s) in 25 ms, 0 finding(s), 0 accepted by the baseline | pass |
-| Instruction counts | `kcode perf:cachegrind` | the declared benchmarks against their baseline | none declared: the README states no performance number | not applicable |
-| Unit tests | `composer test` | every suite passes, none skipped; failOn* set | 242 tests, 622 assertions | pass |
+| Complexity | `composer complexity` | §13 budgets | 81 methods within the §13 budgets of the Specification 4.8.0; 0 accepted breaches | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 27 file(s) in 46 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Instruction counts | `composer perf-cachegrind` | every lane within 1% of the baseline (§13.4) | rest-api-request 13,802,886 (opcache) and 19,720,976 (jit) instructions per steady pass, PHP 8.4.28, with `opcache.file_update_protection=0`; a pass serves 100 requests: 50 reads negotiated and rendered as HAL with their ETag, 10 of them revalidated to a 304, and 50 updates checked against If-Match with a JSON body (local run; ADR-007) | pass |
+| Unit tests | `composer test` | every suite passes, none skipped; failOn* set | 270 tests, 776 assertions | pass |
 | Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 100%, mutation code coverage 100%, 0 escaped | pass |
 | Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
-| Specification | `kcode spec:check` | 0 failed | passed (8 passed, 0 warning(s), 0 failed, 0 incomplete) | pass |
+| Specification | `kcode spec:check` | 0 failed | passed (7 passed, 1 warning(s), 0 failed, 0 incomplete) | pass |
 | Examples (§17.3) | `kcode docs:examples:run` | 0 failed | 9 examples: 8 passed, 0 failed, 1 illustrative not run. | pass |
 | SBOM | `composer sbom` | a CycloneDX 1.5 document | 119 components (10 runtime, 0 development, 112 toolchain), 0 unresolved requirements | pass |
 
@@ -49,8 +48,11 @@ beyond a chunk, ranges that repeat, `*/json`), which were added.
 
 ## Reproduction
 
-CI repeats every row above on each push to `main` and on pull requests,
-and runs the suites on PHP 8.5 with the lowest dependencies.
+CI repeats every row above on each push to `main` and on pull requests
+(the local run), and runs the suites on PHP 8.5 with the lowest
+dependencies, except the instruction counts, which need Valgrind and the
+PHP build of the baseline: `composer perf-cachegrind` repeats them locally
+(ADR-007).
 
 ## Not automated
 
