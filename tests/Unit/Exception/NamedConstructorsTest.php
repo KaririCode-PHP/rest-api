@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\RestApi\Tests\Unit\Exception;
+
+use KaririCode\Contract\Exception\Configuration;
+use KaririCode\Contract\Exception\Conflict;
+use KaririCode\Contract\Exception\Protocol;
+use KaririCode\RestApi\Exception\ContentTooLargeException;
+use KaririCode\RestApi\Exception\MalformedContentException;
+use KaririCode\RestApi\Exception\MalformedPreconditionException;
+use KaririCode\RestApi\Exception\NotAcceptableException;
+use KaririCode\RestApi\Exception\PreconditionFailedException;
+use KaririCode\RestApi\Exception\PreconditionRequiredException;
+use KaririCode\RestApi\Exception\RestCode;
+use KaririCode\RestApi\Exception\RestConfigurationException;
+use KaririCode\RestApi\Exception\RestException;
+use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
+use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+
+/**
+ * Each named constructor of each final exception: its code, its family,
+ * its message and its typed data (KaririCode Specification 4.8.1 §8.4,
+ * ADR-006). A message states the rule and repeats no value it was given
+ * (E-047).
+ */
+#[CoversClass(NotAcceptableException::class)]
+#[CoversClass(UnsupportedMediaTypeException::class)]
+#[CoversClass(ContentTooLargeException::class)]
+#[CoversClass(MalformedContentException::class)]
+#[CoversClass(PreconditionRequiredException::class)]
+#[CoversClass(UnsupportedContentCodingException::class)]
+#[CoversClass(MalformedPreconditionException::class)]
+#[CoversClass(PreconditionFailedException::class)]
+#[CoversClass(RestConfigurationException::class)]
+#[CoversClass(RestCode::class)]
+final class NamedConstructorsTest extends TestCase
+{
+    /** @return iterable<string, array{\Closure(): RestException, RestCode, class-string, string, array<string, mixed>}> */
+    public static function constructors(): iterable
+    {
+        yield 'NotAcceptableException::noneAccepted' => [static fn(): RestException => NotAcceptableException::noneAccepted(available: ['application/hal+json']), RestCode::NotAcceptable, Protocol::class, '[REST_4500] The resource is available as "application/hal+json"; the Accept header allows none of them.', ['available' => ['application/hal+json']]];
+        yield 'UnsupportedMediaTypeException::notAccepted' => [static fn(): RestException => UnsupportedMediaTypeException::notAccepted(accepted: ['application/json']), RestCode::UnsupportedMediaType, Protocol::class, '[REST_4501] The request content must be "application/json", in UTF-8.', ['accepted' => ['application/json'], 'headers' => ['Accept' => 'application/json']]];
+        yield 'ContentTooLargeException::aboveLimit' => [static fn(): RestException => ContentTooLargeException::aboveLimit(limit: 1024), RestCode::ContentTooLarge, Protocol::class, '[REST_4502] The request content is larger than 1024 bytes.', ['limit' => 1024]];
+        yield 'MalformedContentException::notJson' => [static fn(): RestException => MalformedContentException::notJson(), RestCode::MalformedContent, Protocol::class, '[REST_4503] The request content is not JSON.', []];
+        yield 'MalformedContentException::tooDeep' => [static fn(): RestException => MalformedContentException::tooDeep(limit: 1024), RestCode::MalformedContent, Protocol::class, '[REST_4503] The request content nests arrays and objects deeper than 1024 levels.', ['limit' => 1024]];
+        yield 'MalformedContentException::notObjectOrArray' => [static fn(): RestException => MalformedContentException::notObjectOrArray(), RestCode::MalformedContent, Protocol::class, '[REST_4503] The request content is not a JSON object or array.', []];
+        yield 'PreconditionRequiredException::ifMatchMissing' => [static fn(): RestException => PreconditionRequiredException::ifMatchMissing(), RestCode::PreconditionRequired, Protocol::class, '[REST_4504] The request must be conditional to change the resource: send If-Match with the entity tag you hold.', []];
+        yield 'UnsupportedContentCodingException::encoded' => [static fn(): RestException => UnsupportedContentCodingException::encoded(), RestCode::UnsupportedContentCoding, Protocol::class, '[REST_4505] The request content must not be encoded: send it without Content-Encoding.', []];
+        yield 'MalformedPreconditionException::notEntityTags' => [static fn(): RestException => MalformedPreconditionException::notEntityTags(field: 'If-Match'), RestCode::MalformedPrecondition, Protocol::class, '[REST_4506] The "If-Match" header field is not a list of entity tags or "*".', ['field' => 'If-Match']];
+        yield 'PreconditionFailedException::failed' => [static fn(): RestException => PreconditionFailedException::failed(), RestCode::PreconditionFailed, Conflict::class, '[REST_4520] A precondition of the request does not hold for the current resource: read it again before changing it.', []];
+        yield 'RestConfigurationException::entityTagOutOfGrammar' => [static fn(): RestException => RestConfigurationException::entityTagOutOfGrammar(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] An entity tag holds only "!", "#" to "~" and bytes beyond ASCII, no space, quote or control character.', []];
+        yield 'RestConfigurationException::mediaTypeOutOfGrammar' => [static fn(): RestException => RestConfigurationException::mediaTypeOutOfGrammar(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] A media type is a type and a subtype that are tokens, not "*".', []];
+        yield 'RestConfigurationException::mediaTypeParametersOutOfGrammar' => [static fn(): RestException => RestConfigurationException::mediaTypeParametersOutOfGrammar(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] A media type has parameters named by tokens, with values without control characters.', []];
+        yield 'RestConfigurationException::offeredNotMediaTypes' => [static fn(): RestException => RestConfigurationException::offeredNotMediaTypes(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] The offered media types are a list of MediaType, at least one, each type once.', []];
+        yield 'RestConfigurationException::formatsNotFormats' => [static fn(): RestException => RestConfigurationException::formatsNotFormats(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] The formats are a list of Format, at least one, each once.', []];
+        yield 'RestConfigurationException::jsonBodyLimits' => [static fn(): RestException => RestConfigurationException::jsonBodyLimits(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] JsonBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.', []];
+        yield 'RestConfigurationException::mediaTypesNotMediaTypes' => [static fn(): RestException => RestConfigurationException::mediaTypesNotMediaTypes(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] The media types JsonBody reads are a list of at least one media type, such as "application/json".', []];
+    }
+
+    /**
+     * @param \Closure(): RestException $build
+     * @param class-string $family
+     * @param array<string, mixed> $data
+     */
+    #[Test]
+    #[DataProvider('constructors')]
+    public function eachNamedConstructorCarriesItsCodeFamilyMessageAndData(\Closure $build, RestCode $code, string $family, string $message, array $data): void
+    {
+        $exception = $build();
+
+        self::assertInstanceOf($family, $exception);
+        self::assertSame($code, $exception->errorCode);
+        self::assertSame($code->value, $exception->getCode());
+        self::assertSame($message, $exception->getMessage());
+
+        foreach ($data as $property => $value) {
+            self::assertSame($value, (new ReflectionProperty($exception, $property))->getValue($exception), $property);
+        }
+    }
+}

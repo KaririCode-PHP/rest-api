@@ -93,7 +93,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(20, self::types(), 'src/ holds the 20 types of SPEC-001 §2');
+        self::assertCount(27, self::types(), 'src/ holds the 27 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -391,7 +391,13 @@ final class SpecConformanceTest extends TestCase
             $exceptions[] = $type->getShortName();
         }
 
-        self::assertSame(['PreconditionFailedException', 'RequestRejectedException', 'RestConfigurationException'], $exceptions);
+        sort($exceptions);
+
+        self::assertSame([
+            'ContentTooLargeException', 'MalformedContentException', 'MalformedPreconditionException', 'NotAcceptableException',
+            'PreconditionFailedException', 'PreconditionRequiredException', 'RestConfigurationException', 'UnsupportedContentCodingException',
+            'UnsupportedMediaTypeException',
+        ], $exceptions, 'one final class per RestCode case (ADR-006)');
     }
 
     #[Test]
@@ -509,7 +515,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(5, $adrs);
+        self::assertCount(7, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
@@ -527,14 +533,14 @@ final class SpecConformanceTest extends TestCase
         $composer = self::composer();
 
         self::assertSame(
-            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^2.1.10', 'kariricode/hateoas' => '^2.0', 'kariricode/http' => '^5.0'],
+            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^2.1.10', 'kariricode/hateoas' => '^3.0', 'kariricode/http' => '^6.0.1'],
             self::at($composer, 'require'),
             'ADR-004: PSR-7 and PSR-15 through kariricode/http, the representations of kariricode/hateoas, the service provider of kariricode/contract, and the families and the REST block of kariricode/exception 2.1.10 (ADR-005)',
         );
         // No QA tool in require-dev: the toolchain comes from devkit.php.
         self::assertNull(self::at($composer, 'require-dev'));
         self::assertSame(
-            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 1], 'spec' => '4.6.0', 'error-code-range' => 'REST 4500–4599'],
+            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 1], 'spec' => '4.8.1', 'error-code-range' => 'REST 4500–4599', 'providers' => [\KaririCode\RestApi\Provider\RestApiServiceProvider::class]],
             self::at($composer, 'extra', 'kariricode'),
             '§29.3 G4 and E-044',
         );

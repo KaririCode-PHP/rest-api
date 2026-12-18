@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\RestApi\ValueObject;
 
+use KaririCode\RestApi\Exception\MalformedPreconditionException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 
 // ── Value: EntityTags ────────────────────────────────────────────────
@@ -56,7 +57,7 @@ final readonly class EntityTags
         $count = preg_match_all(pattern: '/(W\/)?"(' . EntityTag::OPAQUE . ')"/', subject: $field, matches: $parts);
 
         if (strlen($field) > self::MAX_LENGTH || $count > self::MAX_TAGS || preg_match($list, $field) !== 1) {
-            throw RequestRejectedException::malformedPrecondition($name);
+            throw MalformedPreconditionException::notEntityTags($name);
         }
 
         $tags = [];

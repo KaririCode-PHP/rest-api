@@ -1,8 +1,8 @@
-# SPEC-001 — kariricode/rest-api 1.0.0
+# SPEC-001 — kariricode/rest-api 2.0.0
 
 **Status:** Accepted
-**Date:** 2026-12-17
-**Specification:** KaririCode Specification 4.6.0, ARFA 1.3 level 1
+**Date:** 2026-12-18 (first written 2026-12-17)
+**Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
 RFC 2119; each rule names the test class that checks it.
@@ -45,7 +45,7 @@ write (ADR-001).
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
 | `Integration\Http\RequestPageLinks` | `@api` | the links of a page on the request's path and query |
 | `Provider\RestApiServiceProvider` | `@api` | binds one setup of the parts into a container |
-| `Exception\RestCode`, `RestException` and three exceptions | `@api` | §8 |
+| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and nine final exceptions, one per code | `@api` | §8 (ADR-006) |
 
 Every type but the exceptions is `final readonly`; nothing holds static
 state. Settings are checked in the constructors (SpecConformanceTest).
@@ -167,10 +167,13 @@ state. Settings are checked in the constructors (SpecConformanceTest).
 ## 8. Errors
 
 Codes of block 4500–4599, prefix REST, as `CODE-BLOCKS.md` of
-kariricode/exception registers them; see the table in the README and
-[ADR-005](../adr/ADR-005-exceptions-and-the-rest-code-block.md). A message
-names the rule and the server's own values; it never repeats what the
-client sent (ExceptionsTest, CodeBlockRegistryTest).
+kariricode/exception registers them; see the table in the README,
+[ADR-005](../adr/ADR-005-exceptions-and-the-rest-code-block.md) and
+[ADR-006](../adr/ADR-006-one-class-per-failure.md). Each code MUST have its
+own final class, built by named constructors, one per rule, with the status
+and the header fields of its answer. A message names the rule and the
+server's own values; it never repeats what the client sent (ExceptionsTest,
+NamedConstructorsTest, CodeBlockRegistryTest).
 
 ## 9. Known limits
 

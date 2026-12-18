@@ -1,0 +1,14 @@
+{
+    "schema_version": "1.0",
+    "php_version": "8.4.28",
+    "lanes": {
+        "rest-api-request/jit": {
+            "instructions": 19720976,
+            "ratio": null
+        },
+        "rest-api-request/opcache": {
+            "instructions": 13802886,
+            "ratio": null
+        }
+    }
+}

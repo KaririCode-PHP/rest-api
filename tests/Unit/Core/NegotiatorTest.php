@@ -151,7 +151,7 @@ final class NegotiatorTest extends TestCase
     #[DataProvider('badOffers')]
     public function theOfferIsAListOfMediaTypesEachOnce(array $offered): void
     {
-        $this->expectExceptionObject(RestConfigurationException::invalidSetting('offered', 'is a list of MediaType, at least one, each type once'));
+        $this->expectExceptionObject(RestConfigurationException::offeredNotMediaTypes());
 
         // @phpstan-ignore argument.type (the run-time check is the point)
         new Negotiator($offered);
@@ -160,7 +160,7 @@ final class NegotiatorTest extends TestCase
     #[Test]
     public function somethingElseThanAMediaTypeIsRefused(): void
     {
-        $this->expectExceptionObject(RestConfigurationException::invalidSetting('offered', 'is a list of MediaType'));
+        $this->expectExceptionObject(RestConfigurationException::offeredNotMediaTypes());
 
         // @phpstan-ignore argument.type (the run-time check is the point)
         new Negotiator(['application/json']);

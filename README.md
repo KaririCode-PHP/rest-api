@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 The HTTP conventions of a REST API on PHP 8.4: content negotiation, HAL and JSON:API responses with entity tags, conditional requests, JSON request content within limits, and problem details for the statuses they answer.
 
@@ -37,6 +38,7 @@ own status, as RFC 9457 problem details.
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
+- [Upgrading](#upgrading)
 - [Development](#development)
 - [Documentation](#documentation)
 - [Security](#security)
@@ -352,7 +354,11 @@ $container->register(new RestApiServiceProvider(
 ```
 
 It binds `Responder`, `JsonBody`, `Preconditions`, `RestProblemMiddleware`
-and `RequestPageLinks` as instances.
+and `RequestPageLinks` as instances. `composer.json` declares it under
+`extra.kariricode.providers`, so kariricode/framework 6.1 boots it with
+the defaults when the package is installed; an application that builds it
+with its own parts, as above, passes that instance, which takes the place
+of the declared class.
 
 ## Limits
 
@@ -374,13 +380,13 @@ with their reasons.
 | `src/Core` | 6 | `Negotiator`, `Responder`, `JsonBody`, `Preconditions`, and the readers `AcceptHeader` and `HttpDate` (`@internal`) |
 | `src/ValueObject` | 4 | `MediaType`, `EntityTag`, and `MediaRange` and `EntityTags` (`@internal`) |
 | `src/Enum` | 2 | `Format`, `Outcome` |
-| `src/Exception` | 5 | `RestCode`, `RestException` and three exceptions |
+| `src/Exception` | 12 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and nine final exceptions, one per code |
 | `src/Integration/Http` | 2 | `RestProblemMiddleware`, `RequestPageLinks` |
 | `src/Provider` | 1 | `RestApiServiceProvider` |
 | `tests` | 14 | Unit, Conformance |
 
 Details: [docs/README.md](docs/README.md). Quality gates and measured
-results: [QD-V460](docs/quality/QD-V460-COMPLIANCE.md). Working on the
+results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
 package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
 [SECURITY.md](SECURITY.md).
 
@@ -404,25 +410,29 @@ the decoded content against the business rules.
 
 Codes come from block 4500–4599, which `CODE-BLOCKS.md` of
 `kariricode/exception` registers for kariricode/rest-api under the prefix
-REST. `$e->errorCode` is the `RestCode` case and `getCode()` its integer;
-`$e->status` is the HTTP status that answers it and `$e->headers` the
-fields it needs. Messages start with `[REST_45xx]`, name the rule and the
-server's own values, and never repeat what the client sent (Specification
-E-047). Every exception implements `RestException` and extends the
-kariricode/exception base of its family
+REST. Each code has its own final class, built only by its named
+constructors, one per rule
+([ADR-006](docs/adr/ADR-006-one-class-per-failure.md)), on the
+kariricode/exception base of its family. `$e->errorCode` is the `RestCode`
+case and `getCode()` its integer; `$e->status` is the HTTP status that
+answers it and `$e->headers` the fields it needs. Messages start with
+`[REST_45xx]`, name the rule and the server's own values, and never repeat
+what the client sent (Specification E-047). Every class implements
+`RestException`; the interface `RequestRejectedException` (4500–4506)
+keeps the name of the 1.x class, so a `catch` of it keeps working
 ([ADR-005](docs/adr/ADR-005-exceptions-and-the-rest-code-block.md)).
 
-| Code | `RestCode` case | Exception (family) | Status | Meaning |
-|---|---|---|---|---|
-| REST_4500 | `NotAcceptable` | `RequestRejectedException` (Protocol) | 406 | no format the resource has is acceptable |
-| REST_4501 | `UnsupportedMediaType` | `RequestRejectedException` (Protocol) | 415, with `Accept` | content of another media type or charset |
-| REST_4502 | `ContentTooLarge` | `RequestRejectedException` (Protocol) | 413 | content beyond `maxBytes` |
-| REST_4503 | `MalformedContent` | `RequestRejectedException` (Protocol) | 400 | content that is not a JSON object or array within `maxDepth` |
-| REST_4504 | `PreconditionRequired` | `RequestRejectedException` (Protocol) | 428 | a change without the precondition the API requires |
-| REST_4505 | `UnsupportedContentCoding` | `RequestRejectedException` (Protocol) | 415, with `Accept-Encoding` | encoded content |
-| REST_4506 | `MalformedPrecondition` | `RequestRejectedException` (Protocol) | 400 | an If-Match or If-None-Match out of the grammar |
-| REST_4520 | `PreconditionFailed` | `PreconditionFailedException` (Conflict) | 412 | a precondition that does not hold |
-| REST_4570 | `InvalidSetting` | `RestConfigurationException` (Configuration) | 500 | a setting of the package out of its rules |
+| Code | `RestCode` case | Exception | Interface | Family | Status | Named constructors |
+|---|---|---|---|---|---|---|
+| REST_4500 | `NotAcceptable` | `NotAcceptableException` | `RequestRejectedException` | Protocol | 406 | `noneAccepted()` |
+| REST_4501 | `UnsupportedMediaType` | `UnsupportedMediaTypeException` | `RequestRejectedException` | Protocol | 415, with `Accept` | `notAccepted()` |
+| REST_4502 | `ContentTooLarge` | `ContentTooLargeException` | `RequestRejectedException` | Protocol | 413 | `aboveLimit()` |
+| REST_4503 | `MalformedContent` | `MalformedContentException` | `RequestRejectedException` | Protocol | 400 | `notJson()`, `tooDeep()`, `notObjectOrArray()` |
+| REST_4504 | `PreconditionRequired` | `PreconditionRequiredException` | `RequestRejectedException` | Protocol | 428 | `ifMatchMissing()` |
+| REST_4505 | `UnsupportedContentCoding` | `UnsupportedContentCodingException` | `RequestRejectedException` | Protocol | 415, with `Accept-Encoding` | `encoded()` |
+| REST_4506 | `MalformedPrecondition` | `MalformedPreconditionException` | `RequestRejectedException` | Protocol | 400 | `notEntityTags()` |
+| REST_4520 | `PreconditionFailed` | `PreconditionFailedException` | — | Conflict | 412 | `failed()` |
+| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()` |
 
 ```php
 use KaririCode\RestApi\Core\JsonBody;
@@ -433,20 +443,20 @@ try {
     new JsonBody(maxBytes: 0);
 } catch (RestConfigurationException $e) {
     var_dump($e->errorCode === RestCode::InvalidSetting);   // bool(true)
-    echo $e->getMessage(), "\n";   // [REST_4570] The setting "JSON body" has a maxBytes of 1 or more and a maxDepth from 1 to 512.
+    echo $e->getMessage(), "\n";   // [REST_4570] JsonBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.
 }
 ```
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and
 ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record,
 measured on the CI run of the revision, is
-[QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md).
+[QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | REST 4500–4599 |
@@ -459,21 +469,42 @@ ASVS 5.0 requirements the package touches, with the tests behind them:
 
 ## Compatibility
 
-The 16 `@api` types are covered: within 1.x, a release does not remove or
+The 23 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
-(KaririCode Specification 4.6 §32.3). The promise also covers the codes of
+(KaririCode Specification 4.8 §32.3). The promise also covers the codes of
 `RestCode`, the statuses and header fields of each exception, and the
 choices of the negotiation. Message texts are not part of it;
 `Core\AcceptHeader`, `Core\HttpDate`, `ValueObject\MediaRange` and
 `ValueObject\EntityTags` are `@internal`.
+
+## Upgrading
+
+### From 1.x
+
+2.0.0 gives each failure its own final class (ADR-006) and requires
+kariricode/http ^6.0.1 and kariricode/hateoas ^3.0. The codes, the
+statuses and the header fields keep their values.
+
+| 1.x | 2.0 |
+|---|---|
+| `RequestRejectedException::notAcceptable()`, `unsupportedMediaType()` | `NotAcceptableException::noneAccepted()`, `UnsupportedMediaTypeException::notAccepted()` |
+| `RequestRejectedException::contentTooLarge()`, `unsupportedContentCoding()` | `ContentTooLargeException::aboveLimit()`, `UnsupportedContentCodingException::encoded()` |
+| `RequestRejectedException::malformedContent($rule)` | `MalformedContentException::notJson()`, `tooDeep($limit)`, `notObjectOrArray()` |
+| `RequestRejectedException::malformedPrecondition()`, `preconditionRequired()` | `MalformedPreconditionException::notEntityTags()`, `PreconditionRequiredException::ifMatchMissing()` |
+| `RestConfigurationException::invalidSetting($setting, $rule)` | `RestConfigurationException::entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()` |
+| `PreconditionFailedException::failed()` | unchanged |
+
+- `RequestRejectedException` is an interface now: a `catch` of it keeps
+  working, and so do `$e->status` and `$e->headers`.
+- The media types in the messages of 4500 and 4501 are quoted.
 
 ## Development
 
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
 and they run the configs committed at the root; `require-dev` is empty.
-Install kcode 1.8.0 once, on PHP 8.4, then:
+Install kcode 1.9.0 once, on PHP 8.4, then:
 
 ```bash
 composer install    # the runtime, from composer.lock
@@ -481,6 +512,7 @@ kcode init          # the toolchain pinned in devkit.php, into .kcode/
 composer check      # every gate CI runs, in order
 composer security   # validate, audit of both locks, secret scan
 composer sbom       # CycloneDX 1.5 to sbom.cdx.json
+composer perf-cachegrind   # the rest-api-request lane against its baseline (Valgrind; ADR-007)
 ```
 
 | Composer script | Runs | Checks |
@@ -490,6 +522,7 @@ composer sbom       # CycloneDX 1.5 to sbom.cdx.json
 | `psalm` | `kcode run psalm` | Psalm at error level 1, no baseline |
 | `complexity` | `kcode complexity` | the budgets of Spec §13 |
 | `perf-audit` | `kcode perf:audit` | the loops of Spec §13.3 |
+| `perf-cachegrind` | `kcode perf:cachegrind` | the instructions of the `rest-api-request` lane, within 1% of its baseline (§13.4) |
 | `test`, `test-unit`, `test-conformance` | `kcode test` | every suite, or one |
 | `mutation` | `kcode run infection` | MSI and covered MSI of at least 80%, over the unit suite |
 | `check` | the scripts above, in CI order | every gate |
@@ -504,8 +537,9 @@ documentation, its links and their anchors.
 
 ## Documentation
 
-- [SPEC-001: kariricode/rest-api 1.0.0](docs/spec/SPEC-001-rest-api.md)
-- [Architecture decision records](docs/adr) (5)
+- [SPEC-001: kariricode/rest-api 2.0.0](docs/spec/SPEC-001-rest-api.md)
+- [Architecture decision records](docs/adr) (7)
+- [QD-V480-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\RestApi — Documentation](docs/README.md)
 

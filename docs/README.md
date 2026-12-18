@@ -20,7 +20,7 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
               │      AcceptHeader, MediaRange (@internal)
               ├─ kariricode/hateoas: HAL, JSON:API, JSON
               └─ 200 / 201 / 304 with Content-Type, Vary, ETag, Last-Modified
-   errors → RestException: three exceptions, [REST_45xx], status, headers  ADR-005
+   errors → RestException: a final class per code, status, headers   ADR-005, 006
 ```
 
 ## Documents
@@ -32,7 +32,10 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 | [ADR-003](adr/ADR-003-preconditions-and-content-are-read-strictly.md) | Why preconditions and content are read strictly, and how |
 | [ADR-004](adr/ADR-004-dependencies-and-the-formats.md) | What the runtime needs, where each library is used, and which formats are written |
 | [ADR-005](adr/ADR-005-exceptions-and-the-rest-code-block.md) | Which family each exception belongs to, how its status travels, and how the REST block is laid out |
+| [ADR-006](adr/ADR-006-one-class-per-failure.md) | Why each code has its own final class, with one named constructor per rule |
+| [ADR-007](adr/ADR-007-the-request-lane.md) | How the instructions of a handler's requests are kept |
 | [SPEC-001](spec/SPEC-001-rest-api.md) | Normative behaviour: the types, negotiation, responses, content, preconditions, problem details and the known limits |
+| [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
 | [SECURITY](../SECURITY.md) | How to report a vulnerability; the threat model and the ASVS map |
 

@@ -9,7 +9,9 @@ use KaririCode\Http\Core\Message\ServerRequest;
 use KaririCode\RestApi\Core\HttpDate;
 use KaririCode\RestApi\Core\Preconditions;
 use KaririCode\RestApi\Enum\Outcome;
+use KaririCode\RestApi\Exception\MalformedPreconditionException;
 use KaririCode\RestApi\Exception\PreconditionFailedException;
+use KaririCode\RestApi\Exception\PreconditionRequiredException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\EntityTags;
@@ -136,7 +138,7 @@ final class PreconditionsTest extends TestCase
             self::assertSame(412, $error->status->code());
         }
 
-        $this->expectExceptionObject(RequestRejectedException::preconditionRequired());
+        $this->expectExceptionObject(PreconditionRequiredException::ifMatchMissing());
 
         $preconditions->assert(new ServerRequest('DELETE', '/orders/7'), $current);
     }
@@ -158,7 +160,7 @@ final class PreconditionsTest extends TestCase
     #[DataProvider('malformed')]
     public function aMalformedListIsRefusedRatherThanGuessed(string $field, string $value): void
     {
-        $this->expectExceptionObject(RequestRejectedException::malformedPrecondition($field));
+        $this->expectExceptionObject(MalformedPreconditionException::notEntityTags($field));
 
         (new Preconditions())->evaluate(new ServerRequest('PUT', '/orders/7', [$field => $value]), new EntityTag('v7'));
     }

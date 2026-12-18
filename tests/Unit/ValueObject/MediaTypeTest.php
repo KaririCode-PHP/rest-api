@@ -56,11 +56,11 @@ final class MediaTypeTest extends TestCase
         self::assertSame($parameters, $type === null ? [] : $type->parameters);
     }
 
-    /** @return iterable<string, array{string, string, array<array-key, string>, string}> */
+    /** @return iterable<string, array{string, string, array<array-key, string>, RestConfigurationException}> */
     public static function badTypes(): iterable
     {
-        $part = 'is a type and a subtype that are tokens, not "*"';
-        $parameter = 'has parameters named by tokens, with values without control characters';
+        $part = RestConfigurationException::mediaTypeOutOfGrammar();
+        $parameter = RestConfigurationException::mediaTypeParametersOutOfGrammar();
 
         yield 'an empty type' => ['', 'json', [], $part];
         yield 'a type with a space' => ['appli cation', 'json', [], $part];
@@ -75,9 +75,9 @@ final class MediaTypeTest extends TestCase
     /** @param array<array-key, string> $parameters */
     #[Test]
     #[DataProvider('badTypes')]
-    public function aMediaTypeOutOfTheGrammarIsRefused(string $type, string $subtype, array $parameters, string $rule): void
+    public function aMediaTypeOutOfTheGrammarIsRefused(string $type, string $subtype, array $parameters, RestConfigurationException $expected): void
     {
-        $this->expectExceptionObject(RestConfigurationException::invalidSetting('media type', $rule));
+        $this->expectExceptionObject($expected);
 
         // @phpstan-ignore argument.type (the run-time check is the point)
         new MediaType($type, $subtype, $parameters);

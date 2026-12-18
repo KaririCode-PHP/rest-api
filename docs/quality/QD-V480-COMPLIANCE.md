@@ -1,0 +1,69 @@
+# QD-V460-COMPLIANCE: kariricode/rest-api
+
+Quality record against KaririCode Specification 4.6.0 (§29.4), written from
+measured runs: the CI run of `main` at `cbdac0c3e6a269b9b2abe58c6fbd4462312b9e88`
+(2026-12-17), [run 50012048701](https://github.com/KaririCode-PHP/rest-api/actions/runs/50012048701), on PHP 8.4.28 with KaririCode Devkit
+1.8.0 (`kcode.phar`, SHA-256
+`ceb1ad0875cf3ddeea85d073d5339d8b768903a0b3b40a8b9b3ce059338d025d`) and the
+tools locked in `devkit.lock`. The component version is 1.0.0, released
+from this revision.
+
+**Status: PASS** — every §29.1 check that applies ran and passed.
+
+**Standards:** Specification 4.6.0; ARFA 1.3 level 1; ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`).
+
+## Gates (§29.1)
+
+| Check | Command | Budget | Measured | Result |
+|---|---|---|---|---|
+| Code style | `composer cs-check` | 0 files to fix, @PER-CS3x0 | Found 0 of 36 files to fix | pass |
+| Static analysis | `composer phpstan` | level max, 0 errors, no baseline | no errors | pass |
+| Type coverage | `composer psalm` | error level 1, 0 errors, no baseline | no errors | pass |
+| Complexity | `composer complexity` | §13 budgets | 67 methods within the §13 budgets of the Specification 4.6.0; 0 accepted breaches | pass |
+| Algorithmic cost | `kcode perf:audit` | 0 findings outside the baseline | 20 file(s) in 25 ms, 0 finding(s), 0 accepted by the baseline | pass |
+| Instruction counts | `kcode perf:cachegrind` | the declared benchmarks against their baseline | none declared: the README states no performance number | not applicable |
+| Unit tests | `composer test` | every suite passes, none skipped; failOn* set | 242 tests, 622 assertions | pass |
+| Mutation | `composer mutation` | MSI and covered MSI ≥ 80% | covered-code MSI 100%, mutation code coverage 100%, 0 escaped | pass |
+| Security | `composer security` | no advisory; secret scan clean | no advisory, secret-scan: 0 finding(s) | pass |
+| Specification | `kcode spec:check` | 0 failed | passed (8 passed, 0 warning(s), 0 failed, 0 incomplete) | pass |
+| Examples (§17.3) | `kcode docs:examples:run` | 0 failed | 9 examples: 8 passed, 0 failed, 1 illustrative not run. | pass |
+| SBOM | `composer sbom` | a CycloneDX 1.5 document | 119 components (10 runtime, 0 development, 112 toolchain), 0 unresolved requirements | pass |
+
+PHPStan and Psalm run without a baseline, and the complexity baseline
+(`tools/complexity-baseline.json`) and the `perf:audit` baseline are empty.
+Mutation testing runs over the unit suite. No mutant escapes: the ones that
+escaped while the suite was written pointed at redundant code (a float
+weight, a trim the PSR-7 messages already apply, the bounds of a depth
+already checked), which was removed, or at missing cases (a body one byte
+beyond a chunk, ranges that repeat, `*/json`), which were added.
+
+## The documents
+
+| Document | Edition | Checked by |
+|---|---|---|
+| RFC 9110, content negotiation | June 2022, §12 | `NegotiatorTest`, `MediaTypeTest`, `ResponderTest` |
+| RFC 9110, validators and conditional requests | June 2022, §8.8, §13 | `EntityTagTest`, `PreconditionsTest`, `ResponderTest` |
+| RFC 6585, 428 | April 2012, §3 | `PreconditionsTest`, `RestProblemMiddlewareTest` |
+| RFC 9457, problem details | July 2023, §3 | `RestProblemMiddlewareTest` |
+| RFC 8259 and RFC 6839, JSON content | December 2017; January 2013 | `JsonBodyTest` |
+
+## Reproduction
+
+CI repeats every row above on each push to `main` and on pull requests,
+and runs the suites on PHP 8.5 with the lowest dependencies.
+
+## Not automated
+
+Open, not scored (E-006):
+
+- G2: the content criteria C1–C5 of the documentation, beyond the examples
+  that run.
+- G3: a manual review for P0 issues.
+- The coverage floors of §19.5: CI does not publish a coverage report.
+
+## Open items
+
+| Item | Owner |
+|---|---|
+| The lock against the released kariricode/http 5.0.0 and kariricode/hateoas 2.0.0, and the CI run that replaces these figures | maintainer |
+| Signed tag for the release (§32.2) | author |
