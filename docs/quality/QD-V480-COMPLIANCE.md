@@ -67,5 +67,4 @@ Open, not scored (E-006):
 
 | Item | Owner |
 |---|---|
-| The lock against the released kariricode/http 5.0.0 and kariricode/hateoas 2.0.0, and the CI run that replaces these figures | maintainer |
 | Signed tag for the release (§32.2) | author |
