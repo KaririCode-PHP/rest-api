@@ -64,12 +64,12 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 ```text
 kariricode-rest-api/
 ├── src/                     the roles of Specification §31
-│   ├── Core/                Negotiator, Responder, JsonBody, JsonApiBody, PatchBody, Preconditions; AcceptHeader, HttpDate, Content and JsonPatch (@internal)
-│   ├── ValueObject/         MediaType, EntityTag, CachePolicy; MediaRange and EntityTags (@internal)
-│   ├── Enum/                Format, PatchFormat, Outcome
-│   ├── Exception/           RestCode, RestException, RequestRejectedException and twelve final exceptions
+│   ├── Core/                Negotiator, Responder, JsonBody, JsonApiBody, PatchBody, Preconditions, Cursors; AcceptHeader, HttpDate, Content and JsonPatch (@internal)
+│   ├── ValueObject/         MediaType, EntityTag, CachePolicy, Cursor; MediaRange and EntityTags (@internal)
+│   ├── Enum/                Format, PatchFormat, Outcome, CursorEdge
+│   ├── Exception/           RestCode, RestException, RequestRejectedException and thirteen final exceptions
 │   ├── Integration/
-│   │   └── Http/            RestProblemMiddleware, RequestPageLinks, DeprecationMiddleware, ApiCatalog
+│   │   └── Http/            RestProblemMiddleware, RequestPageLinks, RequestCursor, DeprecationMiddleware, ApiCatalog
 │   └── Provider/            RestApiServiceProvider
 ├── tests/
 │   ├── Unit/                each part, the exceptions, the middleware, the provider

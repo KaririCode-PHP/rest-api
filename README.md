@@ -637,11 +637,11 @@ with their reasons.
 
 | Path | Files | Role |
 |---|---|---|
-| `src/Core` | 10 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
-| `src/ValueObject` | 5 | `MediaType`, `EntityTag`, `CachePolicy`, and `MediaRange` and `EntityTags` (`@internal`) |
-| `src/Enum` | 3 | `Format`, `PatchFormat`, `Outcome` |
-| `src/Exception` | 15 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and twelve final exceptions, one per code |
-| `src/Integration/Http` | 4 | `RestProblemMiddleware`, `RequestPageLinks`, `DeprecationMiddleware`, `ApiCatalog` |
+| `src/Core` | 11 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, `Cursors`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
+| `src/ValueObject` | 6 | `MediaType`, `EntityTag`, `CachePolicy`, `Cursor`, and `MediaRange` and `EntityTags` (`@internal`) |
+| `src/Enum` | 4 | `Format`, `PatchFormat`, `Outcome`, `CursorEdge` |
+| `src/Exception` | 16 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and thirteen final exceptions, one per code |
+| `src/Integration/Http` | 5 | `RestProblemMiddleware`, `RequestPageLinks`, `RequestCursor`, `DeprecationMiddleware`, `ApiCatalog` |
 | `src/Provider` | 1 | `RestApiServiceProvider` |
 | `tests` | 22 | Unit, Conformance |
 

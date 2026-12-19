@@ -1,6 +1,6 @@
 # ADR-013 — Page Cursors, Sealed, Scoped and Dated
 
-**Status:** Proposed (2.3.0)
+**Status:** Accepted (2.3.0)
 **Date:** 2026-12-18
 
 ## Context
