@@ -1,8 +1,8 @@
-# SPEC-001 — kariricode/rest-api 2.2.0
+# SPEC-001 — kariricode/rest-api 2.3.0
 
 **Status:** Accepted
-**Date:** 2026-12-18 (first written 2026-12-17; 2.1.0 adds §5.1 and the
-rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012; §7.1 and ADR-013 through ADR-015 are unreleased)
+**Date:** 2026-12-19 (first written 2026-12-17; 2.1.0 adds §5.1 and the
+rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012; 2.3.0 adds §7.1 and the rules of ADR-013 to ADR-015)
 **Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in

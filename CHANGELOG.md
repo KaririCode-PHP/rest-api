@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-19
+
 ### Added
 
 - Typed cursor scopes and audiences, a rotating key ring and HTTP support
