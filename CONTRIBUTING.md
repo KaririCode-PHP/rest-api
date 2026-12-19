@@ -5,9 +5,9 @@
 ```bash
 composer install     # from composer.lock: kariricode/http, kariricode/hateoas, kariricode/exception, kariricode/contract
 kcode init           # install the toolchain pinned in devkit.php into .kcode/
+composer security    # full gate with the owner documents below
 composer check       # cs-check, phpstan (max), psalm (1), complexity, perf-audit, the suites, mutation
 composer coverage    # enforce the line floors with PCOV or Xdebug
-composer security    # full gate with the owner documents below
 composer sbom        # CycloneDX 1.5 SBOM
 kcode assure --profile=fast   # while working: style, analysis, complexity, loop audit
 ```

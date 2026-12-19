@@ -81,6 +81,11 @@ final readonly class Content
             $stream->rewind();
         }
 
+        return $this->readStream($stream);
+    }
+
+    private function readStream(StreamInterface $stream): string
+    {
         $content = '';
 
         while (!$stream->eof()) {

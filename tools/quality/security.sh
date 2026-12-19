@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The trusted runner supplies the owner documents and their digests (§24).
 set -euo pipefail
-if [[ -n "$(git status --porcelain)" ]]; then
+status=$(git status --porcelain) || exit 2
+if [[ -n "$status" ]]; then
     echo "Security evidence requires a clean checkout." >&2
     exit 2
 fi
