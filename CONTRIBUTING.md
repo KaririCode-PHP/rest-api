@@ -5,15 +5,35 @@
 ```bash
 composer install     # from composer.lock: kariricode/http, kariricode/hateoas, kariricode/exception, kariricode/contract
 kcode init           # install the toolchain pinned in devkit.php into .kcode/
+composer security    # full gate with the owner documents below
 composer check       # cs-check, phpstan (max), psalm (1), complexity, perf-audit, the suites, mutation
-composer security    # audit of the runtime and the toolchain, secret scan
+composer coverage    # enforce the line floors with PCOV or Xdebug
 composer sbom        # CycloneDX 1.5 SBOM
 kcode assure --profile=fast   # while working: style, analysis, complexity, loop audit
 ```
 
-[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install 1.9.0 on PHP 8.4 and check it against its published SHA-256. The instruction lane needs Valgrind (`composer perf-cachegrind`). Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`) installs the tools and runs this repository's configs. Install 1.9.2 on PHP 8.4 and check it against its published SHA-256. The instruction lane needs Valgrind (`composer perf-cachegrind`). Mutation testing needs pcov or Xdebug. `kcode assure --plan` prints the controls `devkit.php` selects for `kcode assure`.
 
 The suites need no service: the unit suite builds requests with kariricode/http, and the conformance suite reads `src/` with the PHP parser that comes with the toolchain.
+
+## Security and assurance
+
+Use a clean Linux checkout. Run security after installation and before
+generating coverage, style or mutation caches. The trusted runner provides
+the absolute paths in `KCODE_SECURITY_CONFIG` and `KCODE_SECURITY_POLICY`
+and their independent SHA-256 values in `KCODE_SECURITY_CONFIG_SHA256` and
+`KCODE_SECURITY_POLICY_SHA256`. Follow the
+[Devkit owner document schema](https://github.com/KaririCode-PHP/devkit/blob/v1.9.2/docs/security/SECURITY-SCAN.md).
+Require the two Composer providers, Psalm taint, Gitleaks and both Semgrep
+providers. CI provisions those tools and the low threshold in its runner
+directory. Review workflow changes as part of the trust boundary. An
+independently administered release must supply its own approved pins.
+
+`composer security-basic` is a local diagnostic subset. Missing owner
+documents or incomplete providers block `composer security`. The source
+digest covers `git ls-tree -r -z HEAD` including the workflows and tests.
+Run `kcode assure --profile=standard` before pushing, in addition to the
+security gate and `composer perf-cachegrind` on the baseline PHP build.
 
 ## Code rules (KaririCode Specification 4.8.1)
 

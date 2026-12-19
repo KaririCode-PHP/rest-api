@@ -44,6 +44,8 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 | [ADR-011](adr/ADR-011-deprecation-and-the-api-catalog.md) | How a deprecation is announced, and how a client finds the APIs of a host |
 | [ADR-012](adr/ADR-012-hal-forms-and-json-api-request-documents.md) | How a representation tells the client how to send a change, and how a JSON:API document is read |
 | [ADR-013](adr/ADR-013-page-cursors.md) | How a page cursor is sealed, scoped and dated, and what refusing one answers |
+| [ADR-014](adr/ADR-014-cursor-scope.md) | How a walk stays with an authorized caller and effective query |
+| [ADR-015](adr/ADR-015-cursor-key-rotation.md) | How signing keys rotate and leave service |
 | [SPEC-001](spec/SPEC-001-rest-api.md) | Normative behaviour: the types, negotiation, responses, content, preconditions, problem details and the known limits |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
@@ -64,8 +66,8 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 ```text
 kariricode-rest-api/
 ├── src/                     the roles of Specification §31
-│   ├── Core/                Negotiator, Responder, JsonBody, JsonApiBody, PatchBody, Preconditions, Cursors; AcceptHeader, HttpDate, Content and JsonPatch (@internal)
-│   ├── ValueObject/         MediaType, EntityTag, CachePolicy, Cursor; MediaRange and EntityTags (@internal)
+│   ├── Core/                Negotiator, Responder, JsonBody, JsonApiBody, PatchBody, Preconditions, Cursors, CursorKeyRing; AcceptHeader, HttpDate, Content and JsonPatch (@internal)
+│   ├── ValueObject/         MediaType, EntityTag, CachePolicy, Cursor, CursorAudience, CursorScope; MediaRange and EntityTags (@internal)
 │   ├── Enum/                Format, PatchFormat, Outcome, CursorEdge
 │   ├── Exception/           RestCode, RestException, RequestRejectedException and thirteen final exceptions
 │   ├── Integration/

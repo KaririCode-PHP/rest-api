@@ -19,13 +19,18 @@ final class CachePolicyTest extends TestCase
     /** @return iterable<string, array{CachePolicy, string}> */
     public static function policies(): iterable
     {
-        yield 'no store' => [CachePolicy::noStore(), 'no-store'];
         yield 'revalidate' => [CachePolicy::revalidate(), 'no-cache'];
         yield 'revalidate, private' => [CachePolicy::revalidate(private: true), 'private, no-cache'];
         yield 'fresh' => [CachePolicy::fresh(300), 'max-age=300'];
         yield 'fresh, private' => [CachePolicy::fresh(300, private: true), 'private, max-age=300'];
         yield 'fresh for no time' => [CachePolicy::fresh(0), 'max-age=0'];
         yield 'the largest delta' => [CachePolicy::fresh(2_147_483_648), 'max-age=2147483648'];
+    }
+
+    #[Test]
+    public function aNoStorePolicyPreventsCaching(): void
+    {
+        self::assertSame('no-store', CachePolicy::noStore()->field);
     }
 
     #[Test]

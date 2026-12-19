@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Integration\Http;
 
 use DateTimeImmutable;
+use KaririCode\RestApi\Core\CursorKeyRing;
 use KaririCode\RestApi\Core\Cursors;
 use KaririCode\RestApi\Enum\CursorEdge;
 use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\ValueObject\Cursor;
+use KaririCode\RestApi\ValueObject\CursorScope;
 use Psr\Http\Message\ServerRequestInterface;
 
 // ── Service: RequestCursor ───────────────────────────────────────────
@@ -17,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Reads `page[after]` or `page[before]` of the JSON:API cursor pagination
- * profile from a request through `Cursors`, gives the rest of the query
+ * profile from a request through `Cursors` or `CursorKeyRing`, gives the rest of the query
  * to the reader of the filter, the sort and `page[size]`
  * (kariricode/query-filter's `QueryParser`, say), and writes the hrefs of
  * the `next` and `prev` links with the cursors of the last and the first
@@ -34,14 +36,14 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  *     $cursor = (new RequestCursor($cursors))->read($request, scope: $scope, now: new DateTimeImmutable());
  *
- * References: JSON:API "Cursor Pagination" profile; ADR-013;
+ * References: JSON:API "Cursor Pagination" profile; ADR-013, ADR-014, ADR-015;
  * kariricode/query-filter ADR-008.
  *
  * @api
  */
 final readonly class RequestCursor
 {
-    public function __construct(private Cursors $cursors) {}
+    public function __construct(private Cursors|CursorKeyRing $cursors) {}
 
     /**
      * The cursor of `page[after]` or `page[before]`, read for the scope;
@@ -49,7 +51,7 @@ final readonly class RequestCursor
      *
      * @throws InvalidCursorException 4509 for both parameters, or a cursor this API did not issue, issued for another scope, or expired
      */
-    public function read(ServerRequestInterface $request, string $scope, DateTimeImmutable $now): ?Cursor
+    public function read(ServerRequestInterface $request, string|CursorScope $scope, DateTimeImmutable $now): ?Cursor
     {
         $page = self::page($request->getQueryParams());
         $edges = array_values(array_filter(CursorEdge::cases(), static fn(CursorEdge $edge): bool => array_key_exists($edge->value, $page)));

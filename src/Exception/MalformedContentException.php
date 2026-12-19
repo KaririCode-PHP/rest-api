@@ -58,6 +58,11 @@ final class MalformedContentException extends ProtocolException implements Reque
         parent::__construct(errorCode: RestCode::MalformedContent, message: $message);
     }
 
+    public static function incompleteBody(): self
+    {
+        return new self('The request body ended before the content was complete.');
+    }
+
     public static function notJson(): self
     {
         return new self('The request content is not JSON.');

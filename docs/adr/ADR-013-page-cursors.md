@@ -62,8 +62,8 @@ and query of the request.
 - The keys are readable: they are the sort keys of a row the client was
   sent. The scope is not: the tag is keyed. A cursor carries nothing
   secret, so it is sealed, not encrypted.
-- Changing the key or the scope ends every cursor issued before it; the
-  walk starts again from the first page.
+- With a single key, replacing it or changing the scope ends the walk. The
+  client starts again from the first page. ADR-015 adds a rotation window.
 - No snapshot: a cursor remembers keys, not a state of the collection
   (kariricode/query-filter ADR-008).
 - The problem `type` stays `about:blank`, as for every failure of the

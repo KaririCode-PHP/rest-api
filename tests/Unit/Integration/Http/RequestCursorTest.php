@@ -7,13 +7,17 @@ namespace KaririCode\RestApi\Tests\Unit\Integration\Http;
 use DateTimeImmutable;
 use KaririCode\Http\Core\Message\Response;
 use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\CursorKeyRing;
 use KaririCode\RestApi\Core\Cursors;
 use KaririCode\RestApi\Enum\CursorEdge;
 use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\Integration\Http\RequestCursor;
 use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
 use KaririCode\RestApi\ValueObject\Cursor;
+use KaririCode\RestApi\ValueObject\CursorAudience;
+use KaririCode\RestApi\ValueObject\CursorScope;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +35,9 @@ use Psr\Http\Server\RequestHandlerInterface;
 #[CoversClass(RequestCursor::class)]
 #[UsesClass(Cursors::class)]
 #[UsesClass(Cursor::class)]
+#[UsesClass(CursorKeyRing::class)]
+#[UsesClass(CursorAudience::class)]
+#[UsesClass(CursorScope::class)]
 #[UsesClass(CursorEdge::class)]
 #[UsesClass(InvalidCursorException::class)]
 #[UsesClass(RestProblemMiddleware::class)]
@@ -61,6 +68,44 @@ final class RequestCursorTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function bothEdgesHonorRotationAndRejectAnotherTenantWithTheSamePublicProblem(): void
+    {
+        $now = self::now();
+        $active = self::cursors();
+        $old = new Cursors(random_bytes(32), 60);
+        $ring = new CursorKeyRing($active, [$old]);
+        $reader = new RequestCursor($ring);
+        $scope = new CursorScope('orders', new CursorAudience('north', '7', 'buyer'), 'paid', 'id');
+        $other = new CursorScope('orders', new CursorAudience('south', '7', 'buyer'), 'paid', 'id');
+
+        foreach (CursorEdge::cases() as $edge) {
+            $token = $old->issue([42], $scope, $now);
+            $request = self::request(['page' => [$edge->value => $token]]);
+            $next = self::request(['page' => [$edge->value => $ring->issue([43], $scope, $now)]]);
+            $previous = $reader->read($request, $scope, $now);
+            self::assertNotNull($previous);
+            self::assertSame($edge, $previous->edge);
+            self::assertSame([42], $previous->keys);
+            self::assertSame([43], $reader->read($next, $scope, $now)?->keys);
+
+            $cases = [
+                'tenant' => self::handler($other, $now, $reader),
+                'expiry' => self::handler($scope, $now->modify('+60 seconds'), $reader),
+                'removal' => self::handler($scope, $now, new RequestCursor(new CursorKeyRing($active))),
+            ];
+
+            foreach ($cases as $case => $handler) {
+                $response = (new RestProblemMiddleware())->process($request, $handler);
+                $detail = 'The "' . $edge->parameter() . '" parameter holds no cursor this API issued.';
+                self::assertSame(400, $response->getStatusCode(), $case);
+                self::assertSame(['type' => 'about:blank', 'title' => 'Bad Request', 'status' => 400, 'detail' => $detail, 'code' => 'REST_4509'], json_decode((string) $response->getBody(), true), $case);
+            }
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
     public function aRangeBetweenTwoCursorsIsRefused(): void
     {
         $cursor = self::cursors()->issue([42], self::SCOPE, self::now());
@@ -75,6 +120,7 @@ final class RequestCursorTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aTamperedExpiredOrForeignCursorAnswersBadRequest(): void
     {
         $cursor = self::cursors()->issue([42], self::SCOPE, self::now());
@@ -119,12 +165,12 @@ final class RequestCursorTest extends TestCase
         self::assertSame('/?page[after]=c', rawurldecode(self::reader()->href(new ServerRequest('GET', ''), CursorEdge::After, 'c')));
     }
 
-    private static function handler(string $scope, DateTimeImmutable $now): RequestHandlerInterface
+    private static function handler(string|CursorScope $scope, DateTimeImmutable $now, ?RequestCursor $reader = null): RequestHandlerInterface
     {
-        return new class (self::reader(), $scope, $now) implements RequestHandlerInterface {
+        return new class ($reader ?? self::reader(), $scope, $now) implements RequestHandlerInterface {
             public function __construct(
                 private RequestCursor $cursor,
-                private string $scope,
+                private string|CursorScope $scope,
                 private DateTimeImmutable $now,
             ) {}
 
