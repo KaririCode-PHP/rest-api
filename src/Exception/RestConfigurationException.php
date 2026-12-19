@@ -126,6 +126,21 @@ final class RestConfigurationException extends ConfigurationException implements
         return new self('Cursors take a key of 32 bytes or more and a lifetime from 1 to 31536000 seconds.');
     }
 
+    public static function cursorAudience(): self
+    {
+        return new self('A cursor audience requires a tenant, a principal and an authorization identity.');
+    }
+
+    public static function cursorScope(): self
+    {
+        return new self('A cursor scope requires a resource and a sort.');
+    }
+
+    public static function cursorKeyRing(): self
+    {
+        return new self('Retired cursor keys must be a list of at most three Cursors instances.');
+    }
+
     public static function cursorKeys(): self
     {
         return new self('A cursor holds 1 to 8 integer keys, in a list.');

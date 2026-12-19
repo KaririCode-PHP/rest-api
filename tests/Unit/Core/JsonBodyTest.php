@@ -17,10 +17,12 @@ use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 
 #[CoversClass(JsonBody::class)]
 #[CoversClass(Content::class)]
@@ -36,6 +38,29 @@ final class JsonBodyTest extends TestCase
     private static function request(string $content, array $headers = ['Content-Type' => 'application/json']): ServerRequestInterface
     {
         return (new ServerRequest('POST', '/orders', $headers))->withBody(Stream::fromString($content));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anEmptyReadBeforeEofRejectsEvenAValidJsonPrefix(): void
+    {
+        $stream = $this->createMock(StreamInterface::class);
+        $stream->method('eof')->willReturn(false);
+        $stream->expects(self::exactly(2))->method('read')->willReturn('{}', '');
+
+        $this->expectException(MalformedContentException::class);
+        $this->expectExceptionMessage('[REST_4503] The request body ended before the content was complete.');
+        (new JsonBody())->read(self::request('')->withBody($stream));
+    }
+
+    #[Test]
+    public function aFinalEmptyReadMaySignalEof(): void
+    {
+        $stream = $this->createStub(StreamInterface::class);
+        $stream->method('eof')->willReturn(false, false, true, true);
+        $stream->method('read')->willReturn('{}', '');
+
+        self::assertSame([], (new JsonBody())->read(self::request('')->withBody($stream)));
     }
 
     #[Test]

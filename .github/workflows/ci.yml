@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  KCODE_VERSION: 1.9.0
-  KCODE_SHA256: a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b
+  KCODE_VERSION: 1.9.2
+  KCODE_SHA256: cee83f3c58eb1dd0724752041eabfd6f5345f34e0c09a22847621c91c29e40b3
 
 jobs:
   gates:
@@ -54,6 +54,51 @@ jobs:
 
       - name: Install the toolchain pinned in devkit.php
         run: kcode init
+      # Run before style, coverage and mutation generate caches in the checkout.
+      - name: Prepare the six security providers outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          curl -fsSL --retry 3 -o semgrep.lock https://raw.githubusercontent.com/KaririCode-PHP/devkit/021c9c98966c8bd4844164e0e0f04d5e2d7526aa/tests/semgrep-pip.lock
+          echo "1ff883b3c47164e0434efd455acf2d09b1124a01ae92b04e3b5eab0603a840a6  semgrep.lock" | sha256sum -c -
+          /usr/bin/python3 -m venv semgrep
+          semgrep/bin/pip install --disable-pip-version-check --quiet --no-deps --require-hashes -r semgrep.lock
+          curl -fsSL --retry 3 -o composer.phar https://getcomposer.org/download/2.11.4/composer.phar
+          echo "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de  composer.phar" | sha256sum -c -
+          chmod 755 composer.phar
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          tools = {
+              'composer': ('2.11.4', Path('composer.phar')),
+              'psalm': ('6.19.1', Path(os.environ['GITHUB_WORKSPACE']) / '.kcode/vendor/vimeo/psalm/psalm'),
+              'gitleaks': ('8.30.1', Path('gitleaks')),
+              'semgrep': ('1.188.0', Path('semgrep/bin/semgrep')),
+          }
+          required = ['composer-audit', 'composer-audit-toolchain', 'psalm-taint', 'gitleaks', 'semgrep', 'semgrep-config']
+          providers = []
+          for provider in required:
+              version, tool = tools[provider.split('-')[0]]
+              providers.append(dict(id=provider, version=version, path=str(tool.resolve(strict=True)),
+                                    sha256=hashlib.sha256(tool.read_bytes()).hexdigest(),
+                                    timeout_ms=300000, output_bytes=16777216))
+          Path('config.json').write_text(json.dumps(dict(schema_version='1.0', required=required, providers=providers)))
+          Path('policy.json').write_text('{"minimum_blocking_severity":"low","schema_version":"1.0"}')
+          PY
+          {
+            echo "KCODE_SECURITY_CONFIG=$PWD/config.json"
+            echo "KCODE_SECURITY_CONFIG_SHA256=$(sha256sum config.json | cut -d' ' -f1)"
+            echo "KCODE_SECURITY_POLICY=$PWD/policy.json"
+            echo "KCODE_SECURITY_POLICY_SHA256=adfd40c4e52a16cedf5ffee341286689f1ca53d7100ae90f65a59ada4084183f"
+          } >> "$GITHUB_ENV"
+
+      - name: Security scan, both locks, secret scans and fail-closed tests
+        run: composer security
+
       - name: The configuration the KaririCode Specification asks for (§29.1)
         run: kcode --no-docker spec:check
       - name: The assurance profiles of devkit.php (kcode assure --plan)
@@ -70,8 +115,8 @@ jobs:
       - name: Style, PHPStan max, Psalm 1, complexity, loop audit, the suites, mutation
         run: composer check
 
-      - name: Known vulnerabilities and secret scan
-        run: composer security
+      - name: Coverage floors for domain and overall source
+        run: composer coverage
 
       - name: SBOM (CycloneDX 1.5)
         run: composer sbom
@@ -80,6 +125,16 @@ jobs:
         with:
           name: sbom
           path: sbom.cdx.json
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: quality-evidence
+          path: |
+            build/security/
+            build/coverage.xml
+            build/infection/summary.log
+          retention-days: 14
 
   lowest:
     name: Tests (PHP 8.5, lowest dependencies)

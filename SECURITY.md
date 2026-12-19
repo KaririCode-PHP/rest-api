@@ -12,7 +12,7 @@
 Report it privately through GitHub's
 [security advisories](https://github.com/KaririCode-PHP/rest-api/security/advisories/new),
 or by e-mail to walmir.silva@kariricode.org. Please do not open a public
-issue.
+issue. Include the affected release, observed behavior, expected behavior and a minimal reproduction with synthetic data.
 
 ## Threat model
 
@@ -35,6 +35,17 @@ none returns to the client or to a log. It defends these things:
 | Large integers rounded into other identifiers | integers beyond PHP's range are read as strings |
 | A JSON:API document whose members break its rules: an attribute named `id`, linkage that is not resource identifiers | `JsonApiBody` reads within the limits above and passes the document to kariricode/hateoas's `JsonApiReader`, which refuses it whole (HA_4445, 400) (SPEC-001 §5.2) |
 | The client's input in an error, a response or a log | messages name the rule and the server's own values (E-047); a Conflict shows its family's text through `Failure` (CWE-209) |
+
+The caller controls both cursor parameters. The trusted handler owns the
+authorization decision, the effective query, the clock and the key ring.
+The sort keys are visible to the caller. Keep secrets out of them.
+
+| Threat | Control | Residual responsibility | ASVS 5.0.0 |
+|---|---|---|---|
+| Reuse across tenants or grants | Typed scope and a keyed scope tag | Reauthorize every request and constrain the database query to the tenant | V8.3.1, V8.4.1 |
+| Old key still trusted | Explicit bounded ring and original expiry | Remove compromised material across all workers and prevent rollback | V11.1.1, V13.3.1 |
+| Corrupt or oversized cursor | 512-byte bound, signature verification and HTTP 400 | Rate-limit requests and avoid logging tokens | V2.2.1, V11.4.1 |
+| Partial body accepted after a stalled read | Reject an empty read before EOF | Configure upstream deadlines for blocking reads | V2.2.1 |
 
 Out of scope, by design:
 
@@ -61,6 +72,13 @@ is summarized here; the authoritative wording is in
 | V1.2.3 output encoding or escaping is used when building JSON | 1 | responses and problem details are built with `json_encode()` and `JSON_THROW_ON_ERROR`, from kariricode/hateoas's arrays | build other JSON the same way | `ResponderTest`, `RestProblemMiddlewareTest` |
 | V2.2.1 input is validated against expected structures and logical limits, with allow lists | 1 | content: allow-listed media types, UTF-8, no coding, a byte limit and a depth limit, an object or an array; headers by their grammars, within limits | validate the decoded values against the business rules | `JsonBodyTest`, `JsonApiBodyTest`, `NegotiatorTest`, `PreconditionsTest` |
 | V4.1.1 every response with a body has a Content-Type that matches its content | 1 | `Responder` writes the negotiated format as `Content-Type`; problem details are `application/problem+json` | keep other responses the same | `ResponderTest::theNegotiatedFormatIsWrittenWithItsHeaders`, `RestProblemMiddlewareTest` |
+| V8.3.1 trusted authorization boundary | 1 | binds the supplied scope | enforce access on every page | `CursorScopeTest` |
+| V11.4.1 hash selection | 1 | HMAC-SHA-256 for cursor integrity | manage independent keys | `CursorsTest` |
+| V8.4.1 tenant isolation | 2 | rejects a changed tenant on both edges | enforce tenant isolation in storage | `RequestCursorTest`, `CursorScopeTest` |
+| V11.1.1 key lifecycle | 2 | preserves expiry during rotation and accepts removal | operate and audit the lifecycle | `CursorKeyRingTest`, [ADR-015](docs/adr/ADR-015-cursor-key-rotation.md) |
+| V13.3.1 secrets management | 2 | accepts provisioned keys | supply, store and destroy secrets in a vault | operational evidence required |
+
+Level 2 rows document partial support only. The package declares level 1.
 
 ## Supply chain
 
@@ -69,7 +87,10 @@ is summarized here; the authoritative wording is in
   (the PSR-7, PSR-15 and PSR-17 interfaces); and `ext-json`.
 - `composer.lock` is committed. `composer security` validates the manifest,
   audits the runtime lock and the toolchain lock (`.kcode/composer.lock`)
-  for advisories, and scans the tree for secrets.
+  for advisories, runs the fail-closed tests and requires all six
+  [Devkit providers](CONTRIBUTING.md#security-and-assurance). A missing
+  report blocks the gate. The CI workflow defines the review boundary for
+  tool pins and policy. Release owners must verify those independently.
 - `composer sbom` writes a CycloneDX document; CI keeps it as a build
   artifact.
 - CI installs kcode with a verified checksum, pins every action by its full

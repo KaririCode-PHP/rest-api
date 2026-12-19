@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-12-18 (first written 2026-12-17; 2.1.0 adds §5.1 and the
-rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012; §7.1 and ADR-013 are unreleased)
+rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012; §7.1 and ADR-013 through ADR-015 are unreleased)
 **Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
@@ -56,6 +56,9 @@ write (ADR-001).
 | `Enum\PatchFormat` | `@api` | JSON Merge Patch and JSON Patch, by their media types |
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
 | `Integration\Http\RequestPageLinks` | `@api` | the links of a page on the request's path and query |
+| `ValueObject\CursorAudience` | `@api` | server-authorized tenant, principal and grants |
+| `ValueObject\CursorScope` | `@api` | audience and effective collection query bound to one walk |
+| `Core\CursorKeyRing` | `@api` | one issuer and a bounded rotation window |
 | `Core\Cursors` | `@api` | page cursors, issued sealed, scoped and dated, and read back or refused |
 | `ValueObject\Cursor` | `@api` | the keys of the row a cursor falls on, and the edge the page is read from |
 | `Enum\CursorEdge` | `@api` | after or before a cursor, as `page[after]` and `page[before]` |
@@ -149,7 +152,9 @@ state. Settings are checked in the constructors (SpecConformanceTest).
 - A Content-Length beyond `maxBytes` MUST be refused before reading; a
   length beyond PHP's integers counts as the largest integer. The content
   MUST be refused once more than `maxBytes` bytes are read, whatever the
-  header said. Both are 413 (4502). The stream is read from its start
+  header said. Both are 413 (4502). The stream is read from its start.
+  An empty read before EOF MUST reject the body with 400 (4503), even
+  when the prefix already parses as JSON
   (JsonBodyTest).
 - The content MUST be a JSON object or array, valid UTF-8, nesting arrays
   and objects at most `maxDepth` levels, the root counted; an integer
@@ -280,6 +285,15 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   sort and the caller, the same when it issues a cursor and when it reads
   one; a cursor carries the sort keys of a row the client was sent, never
   a secret (ADR-013).
+- A typed scope MUST bind the six fields in ADR-014. Only the filter may
+  be empty. The application MUST authorize each request and derive these
+  identities from trusted state. The canonical string and the typed scope
+  MUST yield the same token with the same key, keys and time (CursorScopeTest).
+- A ring MUST issue only with the active key. It MUST accept at most three
+  retired verifiers in a list, enforce the original expiry and reject a token
+  after removal of its sole key. Invalid settings raise 4570. Failed reads
+  with the ring MUST return the same 4509 detail for a given edge regardless
+  of expiry, scope or key (ADR-015, CursorKeyRingTest, RequestCursorTest).
 
 ## 8. Errors
 

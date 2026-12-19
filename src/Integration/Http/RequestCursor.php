@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Integration\Http;
 
 use DateTimeImmutable;
+use KaririCode\RestApi\Core\CursorKeyRing;
 use KaririCode\RestApi\Core\Cursors;
 use KaririCode\RestApi\Enum\CursorEdge;
 use KaririCode\RestApi\Exception\InvalidCursorException;
@@ -18,7 +19,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Reads `page[after]` or `page[before]` of the JSON:API cursor pagination
- * profile from a request through `Cursors`, gives the rest of the query
+ * profile from a request through `Cursors` or `CursorKeyRing`, gives the rest of the query
  * to the reader of the filter, the sort and `page[size]`
  * (kariricode/query-filter's `QueryParser`, say), and writes the hrefs of
  * the `next` and `prev` links with the cursors of the last and the first
@@ -35,14 +36,14 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  *     $cursor = (new RequestCursor($cursors))->read($request, scope: $scope, now: new DateTimeImmutable());
  *
- * References: JSON:API "Cursor Pagination" profile; ADR-013;
+ * References: JSON:API "Cursor Pagination" profile; ADR-013, ADR-014, ADR-015;
  * kariricode/query-filter ADR-008.
  *
  * @api
  */
 final readonly class RequestCursor
 {
-    public function __construct(private Cursors $cursors) {}
+    public function __construct(private Cursors|CursorKeyRing $cursors) {}
 
     /**
      * The cursor of `page[after]` or `page[before]`, read for the scope;

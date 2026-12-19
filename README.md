@@ -534,6 +534,35 @@ its forward `SeekDirection` and `page[before]` its backward one, and
 last row go into `next` when its `SeekResult` has more, and those of the
 first row into `prev`.
 
+### Keep a walk with one tenant during key rotation
+
+Authorize each request first. Derive the audience from the authenticated
+session and the filter and sort from the effective query. Include the unique
+tie-breaker. An empty filter means that no filter applies.
+
+```php
+use KaririCode\RestApi\Core\CursorKeyRing;
+use KaririCode\RestApi\Core\Cursors;
+use KaririCode\RestApi\Enum\CursorEdge;
+use KaririCode\RestApi\ValueObject\CursorAudience;
+use KaririCode\RestApi\ValueObject\CursorScope;
+
+$audience = new CursorAudience(tenant: 'shop-1', principal: '7', authorization: 'grants-2');
+$scope = new CursorScope(resource: 'orders', audience: $audience, filter: 'status=paid', sort: 'id');
+$now = new DateTimeImmutable('2026-12-18T12:00:00Z');
+// Demo keys only. Load the same provisioned keys on every replica.
+$old = new Cursors(random_bytes(32), 900);
+$token = $old->issue(keys: [42], scope: $scope, now: $now);
+$ring = new CursorKeyRing(active: new Cursors(random_bytes(32), 900), retired: [$old]);
+$cursor = $ring->read(cursor: $token, edge: CursorEdge::After, scope: $scope, now: $now);
+echo $cursor->keys[0], "\n";   // 42
+```
+
+Pass the ring to `new RequestCursor($ring)` for HTTP. Existing string scopes
+remain supported. A change to the effective scope ends the walk. Replace the
+ring on every worker to revoke a key. See [scope encoding](docs/adr/ADR-014-cursor-scope.md)
+and [rotation steps](docs/adr/ADR-015-cursor-key-rotation.md).
+
 ## Discovery and deprecation
 
 `ApiCatalog` answers `/.well-known/api-catalog` (RFC 9727) with the APIs of
@@ -645,8 +674,8 @@ with their reasons.
 
 | Path | Files | Role |
 |---|---|---|
-| `src/Core` | 11 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, `Cursors`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
-| `src/ValueObject` | 6 | `MediaType`, `EntityTag`, `CachePolicy`, `Cursor`, and `MediaRange` and `EntityTags` (`@internal`) |
+| `src/Core` | 12 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, `Cursors`, `CursorKeyRing`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
+| `src/ValueObject` | 8 | `MediaType`, `EntityTag`, `CachePolicy`, `Cursor`, `CursorAudience`, `CursorScope`, and `MediaRange` and `EntityTags` (`@internal`) |
 | `src/Enum` | 4 | `Format`, `PatchFormat`, `Outcome`, `CursorEdge` |
 | `src/Exception` | 16 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and thirteen final exceptions, one per code |
 | `src/Integration/Http` | 5 | `RestProblemMiddleware`, `RequestPageLinks`, `RequestCursor`, `DeprecationMiddleware`, `ApiCatalog` |
@@ -697,7 +726,7 @@ keeps the name of the 1.x class, so a `catch` of it keeps working
 | REST_4500 | `NotAcceptable` | `NotAcceptableException` | `RequestRejectedException` | Protocol | 406 | `noneAccepted()` |
 | REST_4501 | `UnsupportedMediaType` | `UnsupportedMediaTypeException` | `RequestRejectedException` | Protocol | 415, with `Accept` (and `Accept-Patch` for a PATCH) | `notAccepted()`, `notAPatch()`, `jsonApiParameters()` |
 | REST_4502 | `ContentTooLarge` | `ContentTooLargeException` | `RequestRejectedException` | Protocol | 413 | `aboveLimit()` |
-| REST_4503 | `MalformedContent` | `MalformedContentException` | `RequestRejectedException` | Protocol | 400 | `notJson()`, `tooDeep()`, `notObjectOrArray()` |
+| REST_4503 | `MalformedContent` | `MalformedContentException` | `RequestRejectedException` | Protocol | 400 | `incompleteBody()`, `notJson()`, `tooDeep()`, `notObjectOrArray()` |
 | REST_4504 | `PreconditionRequired` | `PreconditionRequiredException` | `RequestRejectedException` | Protocol | 428 | `ifMatchMissing()` |
 | REST_4505 | `UnsupportedContentCoding` | `UnsupportedContentCodingException` | `RequestRejectedException` | Protocol | 415, with `Accept-Encoding` | `encoded()` |
 | REST_4506 | `MalformedPrecondition` | `MalformedPreconditionException` | `RequestRejectedException` | Protocol | 400 | `notEntityTags()` |
@@ -706,7 +735,7 @@ keeps the name of the 1.x class, so a `catch` of it keeps working
 | REST_4509 | `InvalidCursor` | `InvalidCursorException` | `RequestRejectedException` | Protocol | 400 | `notIssued()`, `ofAnotherScope()`, `expired()`, `rangeNotSupported()` |
 | REST_4520 | `PreconditionFailed` | `PreconditionFailedException` | — | Conflict | 412 | `failed()` |
 | REST_4521 | `PatchConflict` | `PatchConflictException` | — | Conflict | 409 | `locationMissing()`, `testFailed()` |
-| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()`, `cacheSecondsOutOfRange()`, `retryAfterNegative()`, `patchFormatsNotPatchFormats()`, `patchBodyLimits()`, `sunsetBeforeDeprecation()`, `catalogNotLinks()`, `cursorSettings()`, `cursorKeys()` |
+| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()`, `cacheSecondsOutOfRange()`, `retryAfterNegative()`, `patchFormatsNotPatchFormats()`, `patchBodyLimits()`, `sunsetBeforeDeprecation()`, `catalogNotLinks()`, `cursorSettings()`, `cursorKeys()`, `cursorAudience()`, `cursorScope()`, `cursorKeyRing()` |
 
 ```php
 use KaririCode\RestApi\Core\JsonBody;
@@ -782,13 +811,14 @@ statuses and the header fields keep their values.
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
 and they run the configs committed at the root; `require-dev` is empty.
-Install kcode 1.9.0 once, on PHP 8.4, then:
+Install kcode 1.9.2 once, on PHP 8.4, then:
 
 ```bash
 composer install    # the runtime, from composer.lock
 kcode init          # the toolchain pinned in devkit.php, into .kcode/
-composer check      # every gate CI runs, in order
-composer security   # validate, audit of both locks, secret scan
+composer security   # clean checkout and owner documents per CONTRIBUTING.md
+composer check      # quality checks through mutation
+composer coverage   # line coverage, 90% domain and 80% overall
 composer sbom       # CycloneDX 1.5 to sbom.cdx.json
 composer perf-cachegrind   # the rest-api-request lane against its baseline (Valgrind; ADR-007)
 ```
@@ -804,7 +834,7 @@ composer perf-cachegrind   # the rest-api-request lane against its baseline (Val
 | `test`, `test-unit`, `test-conformance` | `kcode test` | every suite, or one |
 | `mutation` | `kcode run infection` | MSI and covered MSI of at least 80%, over the unit suite |
 | `check` | the scripts above, in CI order | every gate |
-| `security` | `composer audit` of both locks, `kcode secret:scan` | advisories and secrets |
+| `security` | `composer security-basic` and `kcode security:scan` | [six providers and rejection tests](CONTRIBUTING.md#security-and-assurance) |
 | `sbom` | `kcode sbom` | a CycloneDX 1.5 SBOM |
 | `assure` | `kcode assure` | the gates of `check` and the dependency audit, as one decision |
 

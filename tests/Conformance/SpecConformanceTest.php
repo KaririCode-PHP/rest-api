@@ -94,7 +94,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(43, self::types(), 'src/ holds the 43 types of SPEC-001 §2');
+        self::assertCount(46, self::types(), 'src/ holds the 46 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -516,10 +516,12 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(13, $adrs);
+        self::assertCount(15, $adrs);
 
         foreach ($adrs as $adr) {
-            preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);
+            $record = (string) file_get_contents($adr);
+            self::assertMatchesRegularExpression('/^\*\*Status:\*\* \S.+\n\*\*Date:\*\* \d{4}-\d{2}-\d{2}/m', $record, basename($adr));
+            preg_match_all('/^## (.+)$/m', $record, $sections);
             $order = array_values(array_intersect($sections[1], self::ADR_SECTIONS));
 
             self::assertSame(self::ADR_SECTIONS, $order, basename($adr));

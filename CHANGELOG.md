@@ -8,6 +8,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Typed cursor scopes and audiences, a rotating key ring and HTTP support
+  on both edges (ADR-014, ADR-015). String scopes remain supported.
+- Request readers reject a stalled stream before EOF with REST_4503.
+- Devkit 1.9.2 checks the declared Specification 4.8.1.
+
 - Page cursors (ADR-013, SPEC-001 §7.1): `Cursors` issues the cursors of a
   keyset walk, HMAC-SHA-256 seals over integer sort keys, a keyed tag of
   the scope and an expiry, and reads them back, refusing a text longer

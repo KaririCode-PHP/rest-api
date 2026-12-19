@@ -10,6 +10,7 @@ use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\RequestRejectedException;
 use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 
 // ── Service: Content ─────────────────────────────────────────────────
 // Reads the content of a request within limits and decodes it as JSON.
@@ -17,7 +18,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * The reading JsonBody and PatchBody share: no content coding but
- * `identity`, no more than `maxBytes` read whatever Content-Length says,
+ * `identity`, at most `maxBytes` accepted whatever Content-Length says,
  * and JSON nesting arrays and objects at most `maxDepth` levels, the root
  * counted, with integers beyond PHP's range kept as strings. JsonBody
  * decodes objects as arrays; PatchBody keeps them as objects, since a
@@ -64,7 +65,7 @@ final readonly class Content
         }
     }
 
-    /** @throws RequestRejectedException 4502 for content beyond maxBytes */
+    /** @throws RequestRejectedException 4502 for content beyond maxBytes, 4503 for a stalled stream */
     public function text(ServerRequestInterface $request): string
     {
         $declared = $request->getHeaderLine('Content-Length');
@@ -82,11 +83,27 @@ final readonly class Content
 
         $content = '';
 
-        while (!$stream->eof() && strlen($content) <= $this->maxBytes) {
-            $content .= $stream->read(self::CHUNK);
+        while (!$stream->eof()) {
+            $chunk = $stream->read(self::CHUNK);
+
+            if ($chunk === '') {
+                return self::finish($stream, $content);
+            }
+
+            $content .= $chunk;
+
+            if (strlen($content) > $this->maxBytes) {
+                throw ContentTooLargeException::aboveLimit($this->maxBytes);
+            }
         }
 
-        return strlen($content) > $this->maxBytes ? throw ContentTooLargeException::aboveLimit($this->maxBytes) : $content;
+        return $content;
+    }
+
+    /** A final read may be the first one to signal EOF. An empty read before then made no progress. */
+    private static function finish(StreamInterface $stream, string $content): string
+    {
+        return $stream->eof() ? $content : throw MalformedContentException::incompleteBody();
     }
 
     /**

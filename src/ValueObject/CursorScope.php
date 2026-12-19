@@ -15,33 +15,37 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Preconditions: identities come from the server, not request parameters;
  * filter and sort are canonical representations of the effective query.
+ *
  * Thread-safety: immutable.
+ *
  * Side effects: none.
+ *
  * Example:
- *     $scope = new CursorScope('orders', 'tenant-1', 'user-1', 'policy-2', 'filter', 'sort');
+ *
+ *     $scope = new CursorScope(resource: 'orders', audience: $audience, filter: '', sort: 'id');
  *
  * References: ADR-014.
+ *
  * @api
  */
 final readonly class CursorScope
 {
+    /** @throws RestConfigurationException 4570 for an empty resource or sort */
     public function __construct(
         private string $resource,
-        private string $tenant,
-        private string $principal,
-        private string $authorization,
+        private CursorAudience $audience,
         private string $filter,
         private string $sort,
     ) {
-        if ($resource === '' || $tenant === '' || $principal === '' || $authorization === '' || $sort === '') {
-            throw RestConfigurationException::cursorSettings();
+        if ($resource === '' || $sort === '') {
+            throw RestConfigurationException::cursorScope();
         }
     }
 
     public function canonical(): string
     {
-        $parts = [$this->resource, $this->tenant, $this->principal, $this->authorization, $this->filter, $this->sort];
+        $parts = [$this->resource, $this->audience->tenant, $this->audience->principal, $this->audience->authorization, $this->filter, $this->sort];
 
-        return "kc-scope-v1:" . implode('', array_map(static fn(string $part): string => strlen($part) . ':' . $part, $parts));
+        return 'kc-scope-v1:' . implode('', array_map(static fn(string $part): string => strlen($part) . ':' . $part, $parts));
     }
 }
