@@ -15,7 +15,8 @@ use Override;
 /**
  * Every code the package throws. 4500–4519 are a request the API cannot
  * serve as it was sent, a patch document that does not parse or whose
- * result is no resource included; 4520–4539 a precondition that does not
+ * result is no resource and a page cursor the API does not honour
+ * included; 4520–4539 a precondition that does not
  * hold, the state a patch assumes included; 4570–4599 a setting of the
  * package. A code is stable: a case is never renumbered or reused
  * (registry rule 4).
@@ -30,7 +31,7 @@ use Override;
  *
  *     $error->errorCode === RestCode::NotAcceptable; // REST_4500
  *
- * References: ADR-005; ADR-010; kariricode/exception, CODE-BLOCKS.md.
+ * References: ADR-005; ADR-010; ADR-013; kariricode/exception, CODE-BLOCKS.md.
  *
  * @api
  */
@@ -45,6 +46,7 @@ enum RestCode: int implements ErrorCode
     case MalformedPrecondition = 4506;
     case MalformedPatch = 4507;
     case UnprocessablePatch = 4508;
+    case InvalidCursor = 4509;
     case PreconditionFailed = 4520;
     case PatchConflict = 4521;
     case InvalidSetting = 4570;

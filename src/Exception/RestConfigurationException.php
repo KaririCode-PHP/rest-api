@@ -120,4 +120,14 @@ final class RestConfigurationException extends ConfigurationException implements
     {
         return new self('An API catalog maps the URI of each API to a list of hateoas Link that are not templated.');
     }
+
+    public static function cursorSettings(): self
+    {
+        return new self('Cursors take a key of 32 bytes or more and a lifetime from 1 to 31536000 seconds.');
+    }
+
+    public static function cursorKeys(): self
+    {
+        return new self('A cursor holds 1 to 8 integer keys, in a list.');
+    }
 }

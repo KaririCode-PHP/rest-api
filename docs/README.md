@@ -43,6 +43,7 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 | [ADR-010](adr/ADR-010-patch-documents.md) | How a PATCH is read and applied, and with which statuses |
 | [ADR-011](adr/ADR-011-deprecation-and-the-api-catalog.md) | How a deprecation is announced, and how a client finds the APIs of a host |
 | [ADR-012](adr/ADR-012-hal-forms-and-json-api-request-documents.md) | How a representation tells the client how to send a change, and how a JSON:API document is read |
+| [ADR-013](adr/ADR-013-page-cursors.md) | How a page cursor is sealed, scoped and dated, and what refusing one answers |
 | [SPEC-001](spec/SPEC-001-rest-api.md) | Normative behaviour: the types, negotiation, responses, content, preconditions, problem details and the known limits |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |

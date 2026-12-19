@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-12-18 (first written 2026-12-17; 2.1.0 adds §5.1 and the
-rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012)
+rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012; §7.1 and ADR-013 are unreleased)
 **Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
@@ -29,6 +29,7 @@ as problem details. It follows these editions:
 | RFC 5789; RFC 7396; RFC 6902; RFC 6901 | March 2010; October 2014; April 2013; April 2013 | PATCH, JSON Merge Patch, JSON Patch, JSON Pointer |
 | RFC 9745; RFC 8594 | March 2025; May 2019 | Deprecation, Sunset |
 | RFC 9727; RFC 9264; RFC 8631 | June 2025; July 2022; July 2019 | the API catalog, linksets, service-desc and its relations |
+| JSON:API "Cursor Pagination" profile; RFC 2104; RFC 4648 | as published; February 1997; October 2006 | page cursors: `page[after]`, `page[before]`, their seal and their encoding |
 
 The package does not route, persist, authorize, validate business rules or
 send responses: a handler calls its parts and returns the response they
@@ -55,10 +56,14 @@ write (ADR-001).
 | `Enum\PatchFormat` | `@api` | JSON Merge Patch and JSON Patch, by their media types |
 | `Integration\Http\RestProblemMiddleware` | `@api` | the client errors of the package as problem details |
 | `Integration\Http\RequestPageLinks` | `@api` | the links of a page on the request's path and query |
+| `Core\Cursors` | `@api` | page cursors, issued sealed, scoped and dated, and read back or refused |
+| `ValueObject\Cursor` | `@api` | the keys of the row a cursor falls on, and the edge the page is read from |
+| `Enum\CursorEdge` | `@api` | after or before a cursor, as `page[after]` and `page[before]` |
+| `Integration\Http\RequestCursor` | `@api` | the cursor of a request, the query without it, and the hrefs of `next` and `prev` |
 | `Integration\Http\DeprecationMiddleware` | `@api` | Deprecation, Sunset and the deprecation link on the responses of the routes it guards |
 | `Integration\Http\ApiCatalog` | `@api` | the API catalog of the host at `/.well-known/api-catalog` |
 | `Provider\RestApiServiceProvider` | `@api` | binds one setup of the parts into a container |
-| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and twelve final exceptions, one per code | `@api` | §8 (ADR-006) |
+| `Exception\RestCode`, the marker `RestException`, the interface `RequestRejectedException` and thirteen final exceptions, one per code | `@api` | §8 (ADR-006) |
 
 Every type but the exceptions is `final readonly`; nothing holds static
 state. Settings are checked in the constructors (SpecConformanceTest).
@@ -256,6 +261,26 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   hold; HEAD without content. APIs that are not a map of lists of
   non-templated `Link` are 4570 (ADR-011) (ApiCatalogTest).
 
+## 7.1. Page cursors
+
+- `Cursors` MUST seal every cursor it issues with HMAC-SHA-256 under a key
+  of 32 bytes or more, and MUST refuse with `InvalidCursorException`
+  REST_4509, naming the parameter: a text longer than 512 characters,
+  before it is decoded; a text whose seal does not hold, compared in
+  constant time; a payload of another shape; a cursor issued for another
+  scope; a cursor read at or after its expiry. A cursor holds one to eight
+  integer keys and lives 1 to 31536000 seconds; other settings are 4570
+  (ADR-013) (CursorsTest).
+- `RequestCursor` MUST read `page[after]` or `page[before]`, MUST refuse
+  both together, MUST give the query reader everything but those two
+  parameters, and MUST write the href of a `next` or `prev` link with the
+  cursor on the request's path, `/` when empty, keeping its query
+  (RequestCursorTest).
+- The application writes the scope from the collection, the filter, the
+  sort and the caller, the same when it issues a cursor and when it reads
+  one; a cursor carries the sort keys of a row the client was sent, never
+  a secret (ADR-013).
+
 ## 8. Errors
 
 Codes of block 4500–4599, prefix REST, as `CODE-BLOCKS.md` of
@@ -286,6 +311,9 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 - **No weak ETags written.** `Responder` writes strong tags only.
 - **Offset pages.** `RequestPageLinks` writes the page links of
   kariricode/hateoas, by number and size.
+- **No range of cursors.** `page[after]` and `page[before]` together are
+  refused; cursor keys are integers, and a cursor holds no snapshot
+  (ADR-013).
 
 ## 10. Conformance
 

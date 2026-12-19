@@ -4,6 +4,23 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Page cursors (ADR-013, SPEC-001 §7.1): `Cursors` issues the cursors of a
+  keyset walk, HMAC-SHA-256 seals over integer sort keys, a keyed tag of
+  the scope and an expiry, and reads them back, refusing a text longer
+  than 512 characters before decoding it, a broken seal, another shape,
+  another scope and an expired cursor. `RequestCursor` reads `page[after]`
+  or `page[before]` of the JSON:API "Cursor Pagination" profile, refuses a
+  range, gives the rest of the query to the query reader and writes the
+  hrefs of `next` and `prev`. `Cursor` and `CursorEdge` carry what it
+  reads. This is the HTTP gate of kariricode/query-filter ADR-008.
+- `InvalidCursorException`, REST_4509, 400: `notIssued()`,
+  `ofAnotherScope()`, `expired()`, `rangeNotSupported()`; and
+  `RestConfigurationException::cursorSettings()` and `cursorKeys()`.
+
 ## [2.2.0] — 2026-12-18
 
 HAL-FORMS and the reading of JSON:API documents, on kariricode/hateoas

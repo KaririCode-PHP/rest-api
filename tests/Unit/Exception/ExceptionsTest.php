@@ -9,6 +9,7 @@ use KaririCode\Exception\ConflictException;
 use KaririCode\Exception\ProtocolException;
 use KaririCode\Exception\ValidationException;
 use KaririCode\RestApi\Exception\ContentTooLargeException;
+use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\MalformedPatchException;
 use KaririCode\RestApi\Exception\MalformedPreconditionException;
@@ -35,6 +36,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(PreconditionRequiredException::class)]
 #[CoversClass(UnsupportedContentCodingException::class)]
 #[CoversClass(MalformedPreconditionException::class)]
+#[CoversClass(InvalidCursorException::class)]
 #[CoversClass(PreconditionFailedException::class)]
 #[CoversClass(RestConfigurationException::class)]
 #[CoversClass(MalformedPatchException::class)]
@@ -60,6 +62,11 @@ final class ExceptionsTest extends TestCase
         yield 'malformed patch' => [static fn(): RestException => MalformedPatchException::notOperations(), RestCode::MalformedPatch, 400, 'A JSON Patch document is an array of operations, each a JSON object.', []];
         yield 'unprocessable patch' => [static fn(): RestException => UnprocessablePatchException::notAContainer(), RestCode::UnprocessablePatch, 422, 'The patched resource is not a JSON object or array.', []];
         yield 'patch conflict' => [static fn(): RestException => PatchConflictException::testFailed(2), RestCode::PatchConflict, 409, 'A JSON Patch test does not hold for the current resource: read it again before changing it.', []];
+        yield 'cursor not issued' => [static fn(): RestException => InvalidCursorException::notIssued('page[after]'), RestCode::InvalidCursor, 400, 'The "page[after]" parameter holds no cursor this API issued.', []];
+        yield 'cursor of another scope' => [static fn(): RestException => InvalidCursorException::ofAnotherScope('page[before]'), RestCode::InvalidCursor, 400, 'The cursor of "page[before]" was issued for another collection, filter, sort or caller.', []];
+        yield 'cursor expired' => [static fn(): RestException => InvalidCursorException::expired('page[after]'), RestCode::InvalidCursor, 400, 'The cursor of "page[after]" has expired; the walk starts again from the first page.', []];
+        yield 'cursor range' => [static fn(): RestException => InvalidCursorException::rangeNotSupported(), RestCode::InvalidCursor, 400, 'A page is read after a cursor or before one, not between two.', []];
+        yield 'cursor settings' => [static fn(): RestException => RestConfigurationException::cursorSettings(), RestCode::InvalidSetting, 500, 'Cursors take a key of 32 bytes or more and a lifetime from 1 to 31536000 seconds.', []];
         yield 'formats' => [static fn(): RestException => RestConfigurationException::formatsNotFormats(), RestCode::InvalidSetting, 500, 'The formats are a list of Format, at least one, each once.', []];
     }
 
@@ -90,6 +97,8 @@ final class ExceptionsTest extends TestCase
         self::assertInstanceOf(ValidationException::class, UnprocessablePatchException::notAContainer());
         self::assertInstanceOf(RequestRejectedException::class, UnprocessablePatchException::notAContainer());
         self::assertInstanceOf(ConflictException::class, PatchConflictException::locationMissing(0));
+        self::assertInstanceOf(ProtocolException::class, InvalidCursorException::expired('page[after]'));
+        self::assertInstanceOf(RequestRejectedException::class, InvalidCursorException::rangeNotSupported());
         self::assertSame(['REST', 4500, 4599], [RestCode::prefix(), RestCode::block()->first, RestCode::block()->last]);
     }
 
@@ -104,5 +113,6 @@ final class ExceptionsTest extends TestCase
         self::assertSame(3, MalformedPatchException::notAPointer(3)->operation);
         self::assertNull(MalformedPatchException::notOperations()->operation);
         self::assertSame(4, PatchConflictException::locationMissing(4)->operation);
+        self::assertSame('page[before]', InvalidCursorException::notIssued('page[before]')->parameter);
     }
 }
