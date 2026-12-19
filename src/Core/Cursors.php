@@ -9,6 +9,7 @@ use KaririCode\RestApi\Enum\CursorEdge;
 use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
 use KaririCode\RestApi\ValueObject\Cursor;
+use KaririCode\RestApi\ValueObject\CursorScope;
 use SensitiveParameter;
 
 // ── Service: Cursors ─────────────────────────────────────────────────
@@ -75,7 +76,7 @@ final readonly class Cursors
      *
      * @throws RestConfigurationException 4570 for keys that are not one to eight integers in a list
      */
-    public function issue(array $keys, string $scope, DateTimeImmutable $now): string
+    public function issue(array $keys, string|CursorScope $scope, DateTimeImmutable $now): string
     {
         if (!Cursor::holds($keys)) {
             throw RestConfigurationException::cursorKeys();
@@ -92,7 +93,7 @@ final readonly class Cursors
      *
      * @throws InvalidCursorException 4509 for a cursor this API did not issue, issued for another scope, or expired
      */
-    public function read(string $cursor, CursorEdge $edge, string $scope, DateTimeImmutable $now): Cursor
+    public function read(string $cursor, CursorEdge $edge, string|CursorScope $scope, DateTimeImmutable $now): Cursor
     {
         [$keys, $expiry, $tag] = self::fields($this->open($cursor)) ?? throw InvalidCursorException::notIssued($edge->parameter());
 
@@ -149,9 +150,9 @@ final readonly class Cursors
     }
 
     /** A keyed digest of the scope: the cursor proves its scope without showing it. */
-    private function tag(string $scope): string
+    private function tag(string|CursorScope $scope): string
     {
-        return self::encode(substr(hash_hmac('sha256', "scope\0" . $scope, $this->key, true), 0, 16));
+        return self::encode(substr(hash_hmac('sha256', "scope\0" . ($scope instanceof CursorScope ? $scope->canonical() : $scope), $this->key, true), 0, 16));
     }
 
     /** Base64url without padding (RFC 4648 §5): safe in a query parameter. */
