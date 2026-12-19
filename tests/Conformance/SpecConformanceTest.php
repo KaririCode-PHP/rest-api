@@ -44,7 +44,7 @@ final class SpecConformanceTest extends TestCase
     private const array INTERNAL = ['Core/AcceptHeader.php', 'Core/Content.php', 'Core/HttpDate.php', 'Core/JsonPatch.php', 'ValueObject/EntityTags.php', 'ValueObject/MediaRange.php'];
 
     /** ARFA 1.3 E-003: the enums whose values an outside contract reads, the formats and the patch formats by their media types and the error codes. */
-    private const array BACKED_ENUMS = ['Enum/Format.php', 'Enum/PatchFormat.php', 'Exception/RestCode.php'];
+    private const array BACKED_ENUMS = ['Enum/CursorEdge.php', 'Enum/Format.php', 'Enum/PatchFormat.php', 'Exception/RestCode.php'];
 
     /**
      * Where each namespace from outside the package may be imported (§31,
@@ -94,7 +94,7 @@ final class SpecConformanceTest extends TestCase
         }
 
         self::assertSame([], $found);
-        self::assertCount(38, self::types(), 'src/ holds the 38 types of SPEC-001 §2');
+        self::assertCount(43, self::types(), 'src/ holds the 43 types of SPEC-001 §2');
     }
 
     #[Test]
@@ -330,7 +330,7 @@ final class SpecConformanceTest extends TestCase
             }
         }
 
-        self::assertSame(4, $enums);
+        self::assertSame(5, $enums);
     }
 
     /** A pattern anchors its end with `\z`: `$` also matches before a trailing newline. */
@@ -395,7 +395,7 @@ final class SpecConformanceTest extends TestCase
         sort($exceptions);
 
         self::assertSame([
-            'ContentTooLargeException', 'MalformedContentException', 'MalformedPatchException', 'MalformedPreconditionException', 'NotAcceptableException',
+            'ContentTooLargeException', 'InvalidCursorException', 'MalformedContentException', 'MalformedPatchException', 'MalformedPreconditionException', 'NotAcceptableException',
             'PatchConflictException', 'PreconditionFailedException', 'PreconditionRequiredException', 'RestConfigurationException', 'UnprocessablePatchException',
             'UnsupportedContentCodingException', 'UnsupportedMediaTypeException',
         ], $exceptions, 'one final class per RestCode case (ADR-006)');
@@ -516,7 +516,7 @@ final class SpecConformanceTest extends TestCase
     public function adrsFollowTheCanonicalSections(): void
     {
         $adrs = self::glob('/docs/adr/ADR-[0-9][0-9][0-9]-*.md');
-        self::assertCount(12, $adrs);
+        self::assertCount(13, $adrs);
 
         foreach ($adrs as $adr) {
             preg_match_all('/^## (.+)$/m', (string) file_get_contents($adr), $sections);

@@ -32,6 +32,7 @@ own status, as RFC 9457 problem details.
 - [Conditional requests](#conditional-requests)
 - [Problem details](#problem-details)
 - [Pages](#pages)
+- [Page cursors](#page-cursors)
 - [Discovery and deprecation](#discovery-and-deprecation)
 - [Service provider](#service-provider)
 - [Limits](#limits)
@@ -487,6 +488,52 @@ foreach ((new RequestPageLinks())->links($request, new Page(number: 2, size: 20,
 The links go into a kariricode/hateoas `ResourceCollection`, which
 `Responder` writes like a resource.
 
+## Page cursors
+
+`Cursors` issues the cursors of a keyset walk (`page[after]` and
+`page[before]` of the JSON:API "Cursor Pagination" profile) and reads them
+back: each holds the sort keys of the row it falls on, sealed with
+HMAC-SHA-256 under a key only the server holds, bound to a scope and
+dated. `RequestCursor` reads the cursor of a request, gives the rest of
+the query to the reader of the filter, the sort and `page[size]`, and
+writes the hrefs of `next` and `prev`
+([ADR-013](docs/adr/ADR-013-page-cursors.md)):
+
+```php
+use KaririCode\Http\Core\Message\ServerRequest;
+use KaririCode\RestApi\Core\Cursors;
+use KaririCode\RestApi\Enum\CursorEdge;
+use KaririCode\RestApi\Integration\Http\RequestCursor;
+
+// In production the key is a secret of 32 bytes or more from configuration, the same on every server.
+$cursors = new Cursors(key: random_bytes(32), lifetime: 900);
+$scope = 'GET /orders filter[status]=paid sort=-created_at,id caller=7';
+$now = new DateTimeImmutable('2026-12-18T12:00:00Z');
+
+// The last row of the page had created_at 1734000000 and id 42.
+$next = $cursors->issue(keys: [1734000000, 42], scope: $scope, now: $now);
+$request = (new ServerRequest('GET', '/orders?filter[status]=paid&page[size]=20'))
+    ->withQueryParams(['filter' => ['status' => 'paid'], 'page' => ['after' => $next, 'size' => '20']]);
+$requestCursor = new RequestCursor($cursors);
+
+$cursor = $requestCursor->read($request, scope: $scope, now: $now);
+echo $cursor?->edge->parameter(), ' ', implode(',', $cursor?->keys ?? []), "\n";   // page[after] 1734000000,42
+echo json_encode($requestCursor->query($request)), "\n";   // {"filter":{"status":"paid"},"page":{"size":"20"}}
+echo rawurldecode($requestCursor->href($request, CursorEdge::Before, 'c')), "\n";   // /orders?filter[status]=paid&page[size]=20&page[before]=c
+```
+
+A cursor changed by the client, issued for another scope or past its
+lifetime is an `InvalidCursorException`, REST_4509, which
+`RestProblemMiddleware` answers with 400; both parameters together, a
+range, are refused the same way. The scope names everything the walk
+depends on (the collection, the filter, the sort and the caller), the
+same when a cursor is issued and when it is read. With
+kariricode/query-filter, the keys become its `SeekBoundary`, `page[after]`
+its forward `SeekDirection` and `page[before]` its backward one, and
+`query()` is what its `QueryParser` reads; after the page, the keys of the
+last row go into `next` when its `SeekResult` has more, and those of the
+first row into `prev`.
+
 ## Discovery and deprecation
 
 `ApiCatalog` answers `/.well-known/api-catalog` (RFC 9727) with the APIs of
@@ -579,7 +626,9 @@ of the declared class.
   object.
 - Compressed request content is refused; a client sends it plain.
 - `Responder` writes strong ETags only.
-- Page links are offset pages, by number and size.
+- Page links are offset pages, by number and size; cursor pages read
+  `page[after]` or `page[before]`, never both, with integer keys and no
+  snapshot.
 
 [SPEC-001 §9](docs/spec/SPEC-001-rest-api.md#9-known-limits) lists them
 with their reasons.
@@ -588,11 +637,11 @@ with their reasons.
 
 | Path | Files | Role |
 |---|---|---|
-| `src/Core` | 10 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
-| `src/ValueObject` | 5 | `MediaType`, `EntityTag`, `CachePolicy`, and `MediaRange` and `EntityTags` (`@internal`) |
-| `src/Enum` | 3 | `Format`, `PatchFormat`, `Outcome` |
-| `src/Exception` | 15 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and twelve final exceptions, one per code |
-| `src/Integration/Http` | 4 | `RestProblemMiddleware`, `RequestPageLinks`, `DeprecationMiddleware`, `ApiCatalog` |
+| `src/Core` | 11 | `Negotiator`, `Responder`, `JsonBody`, `JsonApiBody`, `PatchBody`, `Preconditions`, `Cursors`, and `AcceptHeader`, `HttpDate`, `Content` and `JsonPatch` (`@internal`) |
+| `src/ValueObject` | 6 | `MediaType`, `EntityTag`, `CachePolicy`, `Cursor`, and `MediaRange` and `EntityTags` (`@internal`) |
+| `src/Enum` | 4 | `Format`, `PatchFormat`, `Outcome`, `CursorEdge` |
+| `src/Exception` | 16 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and thirteen final exceptions, one per code |
+| `src/Integration/Http` | 5 | `RestProblemMiddleware`, `RequestPageLinks`, `RequestCursor`, `DeprecationMiddleware`, `ApiCatalog` |
 | `src/Provider` | 1 | `RestApiServiceProvider` |
 | `tests` | 22 | Unit, Conformance |
 
@@ -646,9 +695,10 @@ keeps the name of the 1.x class, so a `catch` of it keeps working
 | REST_4506 | `MalformedPrecondition` | `MalformedPreconditionException` | `RequestRejectedException` | Protocol | 400 | `notEntityTags()` |
 | REST_4507 | `MalformedPatch` | `MalformedPatchException` | `RequestRejectedException` | Protocol | 400 | `notOperations()`, `operationOutOfGrammar()`, `notAPointer()`, `moveIntoItsChildren()` |
 | REST_4508 | `UnprocessablePatch` | `UnprocessablePatchException` | `RequestRejectedException` | Validation | 422 | `notAContainer()` |
+| REST_4509 | `InvalidCursor` | `InvalidCursorException` | `RequestRejectedException` | Protocol | 400 | `notIssued()`, `ofAnotherScope()`, `expired()`, `rangeNotSupported()` |
 | REST_4520 | `PreconditionFailed` | `PreconditionFailedException` | — | Conflict | 412 | `failed()` |
 | REST_4521 | `PatchConflict` | `PatchConflictException` | — | Conflict | 409 | `locationMissing()`, `testFailed()` |
-| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()`, `cacheSecondsOutOfRange()`, `retryAfterNegative()`, `patchFormatsNotPatchFormats()`, `patchBodyLimits()`, `sunsetBeforeDeprecation()`, `catalogNotLinks()` |
+| REST_4570 | `InvalidSetting` | `RestConfigurationException` | — | Configuration | 500 | `entityTagOutOfGrammar()`, `mediaTypeOutOfGrammar()`, `mediaTypeParametersOutOfGrammar()`, `offeredNotMediaTypes()`, `formatsNotFormats()`, `jsonBodyLimits()`, `mediaTypesNotMediaTypes()`, `cacheSecondsOutOfRange()`, `retryAfterNegative()`, `patchFormatsNotPatchFormats()`, `patchBodyLimits()`, `sunsetBeforeDeprecation()`, `catalogNotLinks()`, `cursorSettings()`, `cursorKeys()` |
 
 ```php
 use KaririCode\RestApi\Core\JsonBody;

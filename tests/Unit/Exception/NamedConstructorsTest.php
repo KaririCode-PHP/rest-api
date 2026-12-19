@@ -9,6 +9,7 @@ use KaririCode\Contract\Exception\Conflict;
 use KaririCode\Contract\Exception\Protocol;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\RestApi\Exception\ContentTooLargeException;
+use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\Exception\MalformedContentException;
 use KaririCode\RestApi\Exception\MalformedPatchException;
 use KaririCode\RestApi\Exception\MalformedPreconditionException;
@@ -41,6 +42,7 @@ use ReflectionProperty;
 #[CoversClass(PreconditionRequiredException::class)]
 #[CoversClass(UnsupportedContentCodingException::class)]
 #[CoversClass(MalformedPreconditionException::class)]
+#[CoversClass(InvalidCursorException::class)]
 #[CoversClass(PreconditionFailedException::class)]
 #[CoversClass(RestConfigurationException::class)]
 #[CoversClass(MalformedPatchException::class)]
@@ -63,6 +65,10 @@ final class NamedConstructorsTest extends TestCase
         yield 'PreconditionRequiredException::ifMatchMissing' => [static fn(): RestException => PreconditionRequiredException::ifMatchMissing(), RestCode::PreconditionRequired, Protocol::class, '[REST_4504] The request must be conditional to change the resource: send If-Match with the entity tag you hold.', []];
         yield 'UnsupportedContentCodingException::encoded' => [static fn(): RestException => UnsupportedContentCodingException::encoded(), RestCode::UnsupportedContentCoding, Protocol::class, '[REST_4505] The request content must not be encoded: send it without Content-Encoding.', []];
         yield 'MalformedPreconditionException::notEntityTags' => [static fn(): RestException => MalformedPreconditionException::notEntityTags(field: 'If-Match'), RestCode::MalformedPrecondition, Protocol::class, '[REST_4506] The "If-Match" header field is not a list of entity tags or "*".', ['field' => 'If-Match']];
+        yield 'InvalidCursorException::notIssued' => [static fn(): RestException => InvalidCursorException::notIssued(parameter: 'page[after]'), RestCode::InvalidCursor, Protocol::class, '[REST_4509] The "page[after]" parameter holds no cursor this API issued.', ['parameter' => 'page[after]']];
+        yield 'InvalidCursorException::ofAnotherScope' => [static fn(): RestException => InvalidCursorException::ofAnotherScope(parameter: 'page[before]'), RestCode::InvalidCursor, Protocol::class, '[REST_4509] The cursor of "page[before]" was issued for another collection, filter, sort or caller.', ['parameter' => 'page[before]']];
+        yield 'InvalidCursorException::expired' => [static fn(): RestException => InvalidCursorException::expired(parameter: 'page[after]'), RestCode::InvalidCursor, Protocol::class, '[REST_4509] The cursor of "page[after]" has expired; the walk starts again from the first page.', ['parameter' => 'page[after]']];
+        yield 'InvalidCursorException::rangeNotSupported' => [static fn(): RestException => InvalidCursorException::rangeNotSupported(), RestCode::InvalidCursor, Protocol::class, '[REST_4509] A page is read after a cursor or before one, not between two.', []];
         yield 'MalformedPatchException::notOperations' => [static fn(): RestException => MalformedPatchException::notOperations(), RestCode::MalformedPatch, Protocol::class, '[REST_4507] A JSON Patch document is an array of operations, each a JSON object.', ['operation' => null]];
         yield 'MalformedPatchException::operationOutOfGrammar' => [static fn(): RestException => MalformedPatchException::operationOutOfGrammar(operation: 2), RestCode::MalformedPatch, Protocol::class, '[REST_4507] A JSON Patch operation has an "op" among add, remove, replace, move, copy and test, a "path", a "value" for add, replace and test, and a "from" for move and copy.', ['operation' => 2]];
         yield 'MalformedPatchException::notAPointer' => [static fn(): RestException => MalformedPatchException::notAPointer(operation: 0), RestCode::MalformedPatch, Protocol::class, '[REST_4507] A JSON Patch "path" or "from" is a JSON Pointer: empty, or "/" and the tokens, with "~" only in "~0" and "~1".', ['operation' => 0]];
@@ -84,6 +90,8 @@ final class NamedConstructorsTest extends TestCase
         yield 'RestConfigurationException::patchBodyLimits' => [static fn(): RestException => RestConfigurationException::patchBodyLimits(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] PatchBody has a maxBytes of 1 or more and a maxDepth from 1 to 512.', []];
         yield 'RestConfigurationException::sunsetBeforeDeprecation' => [static fn(): RestException => RestConfigurationException::sunsetBeforeDeprecation(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] A resource is not sunset before it is deprecated (RFC 9745 §3).', []];
         yield 'RestConfigurationException::catalogNotLinks' => [static fn(): RestException => RestConfigurationException::catalogNotLinks(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] An API catalog maps the URI of each API to a list of hateoas Link that are not templated.', []];
+        yield 'RestConfigurationException::cursorSettings' => [static fn(): RestException => RestConfigurationException::cursorSettings(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] Cursors take a key of 32 bytes or more and a lifetime from 1 to 31536000 seconds.', []];
+        yield 'RestConfigurationException::cursorKeys' => [static fn(): RestException => RestConfigurationException::cursorKeys(), RestCode::InvalidSetting, Configuration::class, '[REST_4570] A cursor holds 1 to 8 integer keys, in a list.', []];
     }
 
     /**
