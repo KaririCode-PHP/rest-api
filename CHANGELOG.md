@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-19
+
 ### Added
 
 - Page cursors (ADR-013, SPEC-001 §7.1): `Cursors` issues the cursors of a
