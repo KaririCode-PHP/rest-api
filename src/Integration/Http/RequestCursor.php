@@ -9,6 +9,7 @@ use KaririCode\RestApi\Core\Cursors;
 use KaririCode\RestApi\Enum\CursorEdge;
 use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\ValueObject\Cursor;
+use KaririCode\RestApi\ValueObject\CursorScope;
 use Psr\Http\Message\ServerRequestInterface;
 
 // ── Service: RequestCursor ───────────────────────────────────────────
@@ -49,7 +50,7 @@ final readonly class RequestCursor
      *
      * @throws InvalidCursorException 4509 for both parameters, or a cursor this API did not issue, issued for another scope, or expired
      */
-    public function read(ServerRequestInterface $request, string $scope, DateTimeImmutable $now): ?Cursor
+    public function read(ServerRequestInterface $request, string|CursorScope $scope, DateTimeImmutable $now): ?Cursor
     {
         $page = self::page($request->getQueryParams());
         $edges = array_values(array_filter(CursorEdge::cases(), static fn(CursorEdge $edge): bool => array_key_exists($edge->value, $page)));
