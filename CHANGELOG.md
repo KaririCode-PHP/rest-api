@@ -20,6 +20,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `InvalidCursorException`, REST_4509, 400: `notIssued()`,
   `ofAnotherScope()`, `expired()`, `rangeNotSupported()`; and
   `RestConfigurationException::cursorSettings()` and `cursorKeys()`.
+- A recipe for `kcli add rest-api`: `config/packages/rest-api.php` puts
+  `RestProblemMiddleware` in the HTTP pipeline of an application that
+  `kcli new` created, and `kcli make:resource` writes resources on the parts
+  of the package.
 
 ## [2.2.0] — 2026-12-18
 
