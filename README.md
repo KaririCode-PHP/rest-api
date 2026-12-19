@@ -611,6 +611,14 @@ the defaults when the package is installed; an application that builds it
 with its own parts, as above, passes that instance, which takes the place
 of the declared class.
 
+In an application that `kcli new` created, `kcli add rest-api` writes
+`config/packages/rest-api.php`, which puts `RestProblemMiddleware` in the
+HTTP pipeline, inside Problem Details. `kcli make:resource Book
+--fields=title:string,price:int` then writes a resource on these parts:
+`/books` lists with pages and adds, `/books/{id}` shows with an ETag,
+updates with a merge patch or a JSON Patch and removes, and every body goes
+through a flow that answers 422 with one entry per invalid field.
+
 ## Limits
 
 - `Responder::ok()` renders the representation to hash it, so a 304 costs

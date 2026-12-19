@@ -68,7 +68,12 @@
             "error-code-range": "REST 4500–4599",
             "providers": [
                 "KaririCode\\RestApi\\Provider\\RestApiServiceProvider"
-            ]
+            ],
+            "recipe": {
+                "files": {
+                    "recipe/rest-api.php": "config/packages/rest-api.php"
+                }
+            }
         },
         "branch-alias": {
             "dev-main": "2.x-dev"
