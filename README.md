@@ -811,7 +811,7 @@ statuses and the header fields keep their values.
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
 and they run the configs committed at the root; `require-dev` is empty.
-Install kcode 1.9.2 once, on PHP 8.4, then:
+Install admitted kcode 1.14.0 once on PHP 8.4, verifying its signed tag, source commit, SHA-256 and attestation, then:
 
 ```bash
 composer install    # the runtime, from composer.lock
