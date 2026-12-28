@@ -14,6 +14,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Verify both CI installers against their pinned signed tag, source commit,
   PHAR digest and attestation.
 
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families (Specification 4.11.0 §17.2, E-101). *Limits* says what a required
+  precondition accepts, which tag `Responder` writes and what a cursor reveals.
+
 ## [2.3.1] — 2026-12-20
 
 ### Documentation

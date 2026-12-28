@@ -1,6 +1,6 @@
 # KaririCode\RestApi — Documentation
 
-Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how to verify it. The package follows KaririCode Specification 4.6.0 and ARFA 1.3 level 1, and builds on kariricode/http and kariricode/hateoas.
+Where each decision about `kariricode/rest-api` is written down, and how to verify it. The package follows KaririCode Specification 4.8.1 and ARFA 1.3 level 1, and builds on kariricode/http and kariricode/hateoas.
 
 ## Architecture
 
@@ -75,7 +75,7 @@ kariricode-rest-api/
 │   └── Provider/            RestApiServiceProvider
 ├── tests/
 │   ├── Unit/                each part, the exceptions, the middleware, the provider
-│   └── Conformance/         Specification 4.6.0 rules over src/, §30 and §31, the code block registry
+│   └── Conformance/         the Specification rules over src/, §30 and §31, the code block registry
 └── docs/                    ADRs, SPEC-001, the quality record
 ```
 
@@ -84,6 +84,6 @@ kariricode-rest-api/
 ```bash
 composer check                      # every gate, in CI order
 kcode test --testsuite=unit         # the behaviour, rule by rule of SPEC-001
-kcode test --testsuite=conformance  # Specification 4.6.0 over src/, §30, §31 and the registry
-kcode docs:examples:run             # the PHP examples of the README
+kcode test --testsuite=conformance  # the Specification over src/, §30, §31 and the registry
+kcode docs:examples:run             # the PHP examples of the README and docs/
 ```
