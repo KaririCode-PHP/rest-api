@@ -11,6 +11,7 @@ use KaririCode\RestApi\ValueObject\MediaRange;
 use KaririCode\RestApi\ValueObject\MediaType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -93,6 +94,14 @@ final class NegotiatorTest extends TestCase
         self::assertSame('application/hal+json', $this->negotiator->negotiate($sixtyFive)?->essence);
         self::assertSame('application/hal+json', $this->negotiator->negotiate('application/json' . str_repeat(' ', 8177))?->essence);
         self::assertSame('application/json', $this->negotiator->negotiate('application/json' . str_repeat(' ', 8176))?->essence);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anAcceptFieldBeyondTheLimitsIsNotRead(): void
+    {
+        self::assertNull(AcceptHeader::read(implode(', ', array_fill(0, 65, 'image/png'))), 'more than 64 members');
+        self::assertNull(AcceptHeader::read('image/png' . str_repeat(' ', 8_184)), 'more than 8 KiB');
     }
 
     #[Test]

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace KaririCode\RestApi\Core;
 
 use Closure;
+use JsonException;
 use KaririCode\RestApi\Exception\MalformedPatchException;
 use KaririCode\RestApi\Exception\PatchConflictException;
+use KaririCode\RestApi\Exception\UnprocessablePatchException;
 use stdClass;
 
 // ── Service: JsonPatch ───────────────────────────────────────────────
@@ -28,15 +30,24 @@ use stdClass;
  * arrays in order, an object of the patch never equal to an array of the
  * resource (§4.6).
  *
- * Preconditions: built by PatchBody, with the patch as Content decodes it.
+ * A short patch can ask for much: a copy repeats what the resource holds,
+ * and a change builds every container on its way again. So the operations of
+ * one patch have limits together, checked before each one runs: a location,
+ * and the value put there, nests at most MAX_DEPTH levels; the
+ * copies take at most $maxCopied bytes, as JSON; and the members built again
+ * and the bytes copied or moved are at most WORK times as many. A patch
+ * beyond them is refused, and the resource stays as it was.
  *
- * Thread-safety: stateless.
+ * Preconditions: built by PatchBody, with the patch as Content decodes it
+ * and a $maxCopied of 1 or more.
+ *
+ * Thread-safety: immutable.
  *
  * Side effects: none.
  *
  * Example:
  *
- *     (new JsonPatch())->apply(['tags' => ['a']], [(object) ['op' => 'add', 'path' => '/tags/-', 'value' => 'b']]);   // ['tags' => ['a', 'b']]
+ *     (new JsonPatch(maxCopied: 65_536))->apply(['tags' => ['a']], [(object) ['op' => 'add', 'path' => '/tags/-', 'value' => 'b']]);   // ['tags' => ['a', 'b']]
  *
  * References: RFC 6902 §3, §4, §5, Appendix A; RFC 6901 §3, §4; ADR-010.
  *
@@ -50,14 +61,23 @@ final readonly class JsonPatch
     /** A "~" that does not start "~0" or "~1" (RFC 6901 §3). */
     private const string BAD_ESCAPE = '/~(?![01])/';
 
+    /** The levels of a location and of the value put there: the depth json_encode() writes by default. */
+    private const int MAX_DEPTH = 512;
+
+    /** The members built again, and the bytes copied or moved, for each byte that the copies may take. */
+    private const int WORK = 100;
+
     /** Each operation, and the members it needs besides op and path (RFC 6902 §4). */
     private const array MEMBERS = ['add' => ['value'], 'remove' => [], 'replace' => ['value'], 'move' => ['from'], 'copy' => ['from'], 'test' => ['value']];
+
+    public function __construct(private int $maxCopied) {}
 
     /**
      * The document after every operation of the patch.
      *
      * @throws MalformedPatchException 4507 for a patch out of the grammar of RFC 6902
      * @throws PatchConflictException 4521 for an operation the document does not allow
+     * @throws UnprocessablePatchException 4508 for operations beyond the limits
      */
     public function apply(mixed $document, mixed $patch): mixed
     {
@@ -71,11 +91,23 @@ final readonly class JsonPatch
             $operations[$index] = self::operation(operation: $patch[$index], index: $index);
         }
 
-        return array_reduce(
-            array_keys($operations),
-            static fn(mixed $current, int $index): mixed => self::operate(document: $current, operation: $operations[$index], index: $index),
-            $document,
-        );
+        $copied = 0;
+        $work = 0;
+
+        foreach ($operations as $index => $operation) {
+            $taken = self::taken(document: $document, operation: $operation, index: $index);
+            $copied += $operation['op'] === 'copy' ? $taken : 0;
+            $work += $taken + self::rebuilt(document: $document, operation: $operation);
+
+            if ($copied > $this->maxCopied || intdiv($work, self::WORK) > $this->maxCopied) {
+                throw UnprocessablePatchException::beyondTheLimits();
+            }
+
+            /** @var mixed $document Psalm reports a mixed assignment without it; a JSON document has any type (E-077). */
+            $document = self::operate(document: $document, operation: $operation, index: $index);
+        }
+
+        return $document;
     }
 
     /**
@@ -109,6 +141,7 @@ final readonly class JsonPatch
      * @return array{op: string, path: list<string>, from: list<string>, value: mixed}
      *
      * @throws MalformedPatchException 4507 for an operation out of the grammar, or a move into its own children
+     * @throws UnprocessablePatchException 4508 for a location deeper than MAX_DEPTH
      */
     private static function operation(mixed $operation, int $index): array
     {
@@ -119,6 +152,10 @@ final readonly class JsonPatch
 
         if ($op === 'move' && count($from) < count($path) && array_slice($path, 0, count($from)) === $from) {
             throw MalformedPatchException::moveIntoItsChildren($index);
+        }
+
+        if (max(count($path), count($from)) > self::MAX_DEPTH) {
+            throw UnprocessablePatchException::beyondTheLimits();
         }
 
         return ['op' => $op, 'path' => $path, 'from' => $from, 'value' => $members['value'] ?? null];
@@ -169,6 +206,68 @@ final readonly class JsonPatch
     }
 
     /**
+     * The bytes, as JSON, of the value a copy or a move takes; 0 for
+     * another operation. The value of an add or a replace came with the
+     * patch, so its bytes are limited already, and only its levels count.
+     *
+     * @param array{op: string, path: list<string>, from: list<string>, value: mixed} $operation
+     *
+     * @throws PatchConflictException 4521 when the location it takes the value from does not exist
+     * @throws UnprocessablePatchException 4508 when the value nests too deep for its new location, or JSON cannot hold it
+     */
+    private static function taken(mixed $document, array $operation, int $index): int
+    {
+        /** @var mixed $value Psalm reports a mixed assignment without it; a JSON value has any type (E-077). */
+        $value = match ($operation['op']) {
+            'copy', 'move' => self::read(document: $document, path: $operation['from'], index: $index),
+            'test' => null,
+            default => $operation['value'],
+        };
+
+        try {
+            // In a list, one level and two bytes more, because json_encode() takes a depth of 1 or more
+            $bytes = strlen(json_encode([$value], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE, max(1, self::MAX_DEPTH + 1 - count($operation['path'])))) - 2;
+        } catch (JsonException) {
+            throw UnprocessablePatchException::beyondTheLimits();
+        }
+
+        return $operation['op'] === 'copy' || $operation['op'] === 'move' ? $bytes : 0;
+    }
+
+    /**
+     * The members of the containers that the operation builds again, each
+     * one on the way to a location it changes.
+     *
+     * @param array{op: string, path: list<string>, from: list<string>, value: mixed} $operation
+     */
+    private static function rebuilt(mixed $document, array $operation): int
+    {
+        return match ($operation['op']) {
+            'test' => 0,
+            'move' => self::membersOnTheWay(document: $document, path: $operation['from']) + self::membersOnTheWay(document: $document, path: $operation['path']),
+            default => self::membersOnTheWay(document: $document, path: $operation['path']),
+        };
+    }
+
+    /** @param list<string> $path */
+    private static function membersOnTheWay(mixed $document, array $path): int
+    {
+        $members = 0;
+
+        foreach ($path as $token) {
+            if (!is_array($document)) {
+                break;
+            }
+
+            $members += count($document);
+            /** @var mixed $document Psalm reports a mixed assignment without it; a JSON value has any type (E-077). */
+            $document = $document[$token] ?? null;
+        }
+
+        return $members;
+    }
+
+    /**
      * @param array{op: string, path: list<string>, from: list<string>, value: mixed} $operation
      *
      * @throws PatchConflictException 4521 for an operation the document does not allow
@@ -213,9 +312,15 @@ final readonly class JsonPatch
         }
 
         return self::change(document: $document, path: $path, change: static function (array $container, string $token) use ($index): array {
-            $rest = array_diff_key($container, [self::key(container: $container, token: $token, index: $index) => null]);
+            $key = self::key(container: $container, token: $token, index: $index);
 
-            return self::isArray($container) ? array_values($rest) : $rest;
+            if (self::isArray($container)) {
+                array_splice($container, (int) $key, 1);
+            } else {
+                unset($container[$key]);
+            }
+
+            return $container;
         }, index: $index);
     }
 

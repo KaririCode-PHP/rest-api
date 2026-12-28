@@ -70,8 +70,8 @@ final readonly class Content
     {
         $declared = $request->getHeaderLine('Content-Length');
 
-        // A length beyond PHP's integers reads as the largest one.
-        if (ctype_digit($declared) && (int) $declared > $this->maxBytes) {
+        // A length beyond PHP's integers reads as the largest one, an empty field as 0.
+        if (strspn($declared, '0123456789') === strlen($declared) && (int) $declared > $this->maxBytes) {
             throw ContentTooLargeException::aboveLimit($this->maxBytes);
         }
 

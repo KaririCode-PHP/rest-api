@@ -22,7 +22,29 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Example:
  *
- *     new CursorAudience(tenant: 'shop', principal: '42', authorization: 'grants-7');
+ * ```php
+ * use KaririCode\RestApi\Core\Cursors;
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ * use KaririCode\RestApi\Exception\InvalidCursorException;
+ * use KaririCode\RestApi\ValueObject\CursorAudience;
+ * use KaririCode\RestApi\ValueObject\CursorScope;
+ *
+ * $key = str_repeat('k', 32);   // 32 random bytes or more in a real application
+ * $now = new DateTimeImmutable('2027-01-10 12:00:00 UTC');
+ * $cursors = new Cursors($key);
+ * $mine = new CursorAudience(tenant: 'shop', principal: '42', authorization: 'grants-7');
+ * $theirs = new CursorAudience(tenant: 'shop', principal: '43', authorization: 'grants-7');
+ *
+ * $cursor = $cursors->issue([812], new CursorScope('orders', $mine, '', 'id'), $now);
+ *
+ * try {
+ *     $cursors->read($cursor, CursorEdge::After, new CursorScope('orders', $theirs, '', 'id'), $now);
+ * } catch (InvalidCursorException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * ```
  *
  * References: ADR-014.
  *

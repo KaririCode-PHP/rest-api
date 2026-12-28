@@ -27,6 +27,24 @@ Report it privately through GitHub's
 or by e-mail to [security@kariricode.org](mailto:security@kariricode.org). Please do not open a public
 issue. Include the affected release, observed behavior, expected behavior and a minimal reproduction with synthetic data.
 
+## Risk-based remediation targets
+
+For supported releases, a confirmed vulnerability in this package, in a runtime
+dependency or in the tools that build a release is corrected within these
+calendar days, counted from the day its severity is confirmed (ASVS 5.0 V15.1.1):
+
+| Priority | Remediation target |
+|---|---|
+| Critical or actively exploited | Immediate triage; within 7 days |
+| High | Within 30 days |
+| Medium | Within 90 days |
+| Low | Within 180 days |
+
+They are targets, not guarantees. Specification §24.6 applies as well: a report is
+acknowledged within 7 days and triaged within 14, in private, and disclosure is
+coordinated. A stricter deadline of another policy comes first. An exception
+records its reason, the mitigation, an owner and an expiry date.
+
 ## Threat model
 
 Every field the package reads comes from the client, who controls it in
@@ -41,6 +59,7 @@ none returns to the client or to a log. It defends these things:
 | Work without bound from a header: a huge Accept, thousands of entity tags | each field is read by its grammar within a limit: 8 KiB and 64 members for Accept, 8 KiB and 64 tags for If-Match and If-None-Match (SPEC-001 §3, §6) |
 | Content that is larger than it says: a small Content-Length on a large body | the bytes read are counted against `maxBytes`, whatever the header said; a declared length beyond the limit is refused before reading (REST_4502) |
 | Content nested deep enough to exhaust the parser | arrays and objects deeper than `maxDepth`, 64 by default, are refused (REST_4503) |
+| A patch document that asks for far more work than its size shows | a merge patch takes time linear in its members; the operations of a JSON Patch have limits together, on the levels of a location, the bytes copied and the members built again (REST_4508) (SPEC-001 §5.1) |
 | Compressed content that expands without bound | a content coding is refused, with `Accept-Encoding: identity` (REST_4505) |
 | Content of another type parsed as JSON | only the media types the reader is given, and `application/*+json` unless turned off, in UTF-8 (REST_4501) |
 | A lost update: a change made against a version the client no longer holds | If-Match compares strongly against the current tag; with `requireForUnsafe`, every PUT, PATCH and DELETE must carry a precondition (REST_4520, REST_4504) |
@@ -75,8 +94,8 @@ Out of scope, by design:
 
 ## ASVS 5.0 requirement map
 
-The target is level 1; ASVS verifies applications, so each row names what
-the package does and what stays with the application. The requirement text
+The package declares level 1. ASVS verifies applications, so each row names
+what the package does and what stays with the application. The requirement text
 is summarized here; the authoritative wording is in
 [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
 
@@ -100,7 +119,8 @@ Level 2 rows document partial support only. The package declares level 1.
   (the PSR-7, PSR-15 and PSR-17 interfaces); and `ext-json`.
 - `composer.lock` is committed. `composer security` validates the manifest,
   audits the runtime lock and the toolchain lock (`.kcode/composer.lock`)
-  for advisories, runs the fail-closed tests and requires all six
+  for advisories, runs the fail-closed tests (hostile input that must end in
+  a refusal; alone: `kcode test --group=fail-closed`) and requires all six
   [Devkit providers](CONTRIBUTING.md#security-and-assurance). A missing
   report blocks the gate. The CI workflow defines the review boundary for
   tool pins and policy. Release owners must verify those independently.
@@ -108,5 +128,5 @@ Level 2 rows document partial support only. The package declares level 1.
   artifact.
 - CI installs kcode with a verified checksum, pins every action by its full
   commit SHA, and runs the dependency review on pull requests.
-- Release tags are created and signed by the maintainer (Specification 4.6
+- Release tags are created and signed by the maintainer (Specification 4.11.0
   §32.2).

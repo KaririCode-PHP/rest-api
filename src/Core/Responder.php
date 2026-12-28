@@ -55,8 +55,21 @@ use Psr\Http\Message\StreamFactoryInterface;
  *
  * Example:
  *
- *     $responder = new Responder();
- *     return $responder->ok($request, $order, lastModified: $row->updatedAt, cache: CachePolicy::revalidate());
+ * ```php
+ * use KaririCode\Hateoas\Core\Link\Link;
+ * use KaririCode\Hateoas\Core\Resource\Resource;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Responder;
+ * use KaririCode\RestApi\ValueObject\CachePolicy;
+ *
+ * $request = new ServerRequest('GET', '/orders/7', ['Accept' => 'application/hal+json']);
+ * $order = new Resource(['total' => 120.5], [new Link('self', '/orders/7')]);
+ *
+ * $response = (new Responder())->ok($request, $order, cache: CachePolicy::revalidate());
+ *
+ * assert($response->getStatusCode() === 200 && $response->hasHeader('ETag'));
+ * assert($response->getHeaderLine('Content-Type') === 'application/hal+json');
+ * ```
  *
  * References: RFC 9110 §8.7, §8.8.2, §8.8.3, §10.2.3, §12.1, §12.5.5,
  * §13.2.2, §15.3.2, §15.3.3, §15.3.5, §15.4.5; RFC 9111 §5.2; ADR-003;

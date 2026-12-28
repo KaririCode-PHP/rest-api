@@ -1,6 +1,6 @@
 # KaririCode\RestApi — Documentation
 
-Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how to verify it. The package follows KaririCode Specification 4.6.0 and ARFA 1.3 level 1, and builds on kariricode/http and kariricode/hateoas.
+Where each decision about `kariricode/rest-api` is written down, and how to verify it. The package follows KaririCode Specification 4.11.0 and ARFA 1.3 level 1, and builds on kariricode/http and kariricode/hateoas.
 
 ## Architecture
 
@@ -47,6 +47,7 @@ Where each decision about `kariricode/rest-api` 1.0.0 is written down, and how t
 | [ADR-014](adr/ADR-014-cursor-scope.md) | How a walk stays with an authorized caller and effective query |
 | [ADR-015](adr/ADR-015-cursor-key-rotation.md) | How signing keys rotate and leave service |
 | [SPEC-001](spec/SPEC-001-rest-api.md) | Normative behaviour: the types, negotiation, responses, content, preconditions, problem details and the known limits |
+| [QD-V4110-COMPLIANCE](quality/QD-V4110-COMPLIANCE.md) | Gate results of 2.4.0 against Specification 4.11.0 |
 | [QD-V480](quality/QD-V480-COMPLIANCE.md) | Specification 4.8.1 gate evidence, with its status |
 | [QD-V460](quality/QD-V460-COMPLIANCE.md) | Specification 4.6.0 gate evidence, with its status |
 | [SECURITY](../SECURITY.md) | How to report a vulnerability; the threat model and the ASVS map |
@@ -75,7 +76,7 @@ kariricode-rest-api/
 │   └── Provider/            RestApiServiceProvider
 ├── tests/
 │   ├── Unit/                each part, the exceptions, the middleware, the provider
-│   └── Conformance/         Specification 4.6.0 rules over src/, §30 and §31, the code block registry
+│   └── Conformance/         the Specification rules over src/, §30 and §31, the code block registry
 └── docs/                    ADRs, SPEC-001, the quality record
 ```
 
@@ -84,6 +85,6 @@ kariricode-rest-api/
 ```bash
 composer check                      # every gate, in CI order
 kcode test --testsuite=unit         # the behaviour, rule by rule of SPEC-001
-kcode test --testsuite=conformance  # Specification 4.6.0 over src/, §30, §31 and the registry
-kcode docs:examples:run             # the PHP examples of the README
+kcode test --testsuite=conformance  # the Specification over src/, §30, §31 and the registry
+kcode docs:examples:run             # the PHP examples of the README and docs/
 ```

@@ -6,22 +6,26 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
-The HTTP conventions of a REST API on PHP 8.4: content negotiation, HAL, HAL-FORMS and JSON:API responses with entity tags, conditional requests, JSON and JSON:API request content within limits, and problem details for the statuses they answer.
+REST API conventions for PHP: negotiation, HAL and JSON:API, conditional requests, PATCH and problem details.
 
-A REST handler does the same things around its own work every time: it
-chooses the representation the client accepts, marks it with a validator,
-answers 304 to a client that already has it, refuses a change made against
-a version the client no longer holds, and reads the content of the request
-without trusting its size or its type. This package does each of these by
-RFC 9110 as a part the handler calls, on kariricode/http's PSR-7 messages
-and kariricode/hateoas's representations, and answers each mistake with its
-own status, as RFC 9457 problem details.
+Around its own work, every REST handler repeats the same HTTP decisions: which
+format the client accepts, whether it already holds this version, whether its
+change would overwrite someone else's, how large a body to read, and which
+status explains a mistake. This library makes each decision a part that your
+handler calls. Use it for a public JSON API with entity tags and 304 answers, a
+JSON:API or HAL backend, an endpoint that two editors may change at once, or a
+large list that clients walk page by page.
+
+It needs no framework and no running service: a handler is an ordinary PSR-15
+handler, and Composer installs the PSR-7 messages and the hypermedia renderers.
+Routing, storage, authentication and business rules stay yours.
 
 ## Contents
 
 - [Overview](#overview)
+- [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -51,53 +55,103 @@ own status, as RFC 9457 problem details.
 
 ## Overview
 
-- **Parts a handler calls.** `Responder`, `JsonBody`, `JsonApiBody`,
-  `Preconditions`, `Negotiator` and `RestProblemMiddleware`; no routing, no controllers, no
-  persistence. A handler stays a PSR-15 handler and shows what it does
-  ([ADR-001](docs/adr/ADR-001-the-conventions-as-parts-a-handler-calls.md)).
-- **Content negotiation by RFC 9110.** The most specific range of the
-  Accept header gives each type its weight; a broken header is disregarded,
-  never fatal; nothing acceptable is 406, naming what the resource has
-  ([ADR-002](docs/adr/ADR-002-content-negotiation-by-rfc-9110.md)).
-- **HAL, HAL-FORMS, JSON:API and JSON.** `Responder` writes a kariricode/hateoas
-  `Resource` in the negotiated format, with `Content-Type`, `Vary: Accept`,
-  a strong `ETag` of the content and the `Cache-Control` of a
-  `CachePolicy`; 201, 202 with the monitor of work still running, and 204
-  ([ADR-008](docs/adr/ADR-008-cache-policy-and-the-other-successes.md)).
-  JSON:API's `ext` and `profile` parameters are read as JSON:API 1.1 asks
-  ([ADR-009](docs/adr/ADR-009-json-api-media-type-parameters.md)). A
-  representation with forms tells the client, in HAL-FORMS, how to send a
-  change ([ADR-012](docs/adr/ADR-012-hal-forms-and-json-api-request-documents.md)).
-- **Conditional requests.** `Preconditions` evaluates If-Match,
-  If-None-Match, If-Modified-Since and If-Unmodified-Since in the order of
-  RFC 9110 §13.2.2, and can require one for every change (428), so no
-  client overwrites a change it has not seen
-  ([ADR-003](docs/adr/ADR-003-preconditions-and-content-are-read-strictly.md)).
-- **JSON content within limits.** `JsonBody` checks the media type, the
-  charset and the coding, counts the bytes it reads whatever
-  Content-Length says, and limits the depth. `JsonApiBody` reads a JSON:API
-  document the same way, into the resources it holds
-  ([ADR-012](docs/adr/ADR-012-hal-forms-and-json-api-request-documents.md)).
-- **PATCH.** `PatchBody` applies a JSON Merge Patch (RFC 7396) or a JSON
-  Patch (RFC 6902) to the resource, with the statuses of RFC 5789: 415
-  with Accept-Patch, 400, 409, 422
-  ([ADR-010](docs/adr/ADR-010-patch-documents.md)).
-- **Discovery and deprecation.** `ApiCatalog` answers
-  `/.well-known/api-catalog` (RFC 9727); `DeprecationMiddleware` writes
-  Deprecation, Sunset and the deprecation link
-  ([ADR-011](docs/adr/ADR-011-deprecation-and-the-api-catalog.md)).
-- **One status per mistake.** Every exception carries its code of the
-  REST block, 4500–4599, its HTTP status and the headers that status needs;
-  `RestProblemMiddleware` answers them as problem details
-  ([ADR-005](docs/adr/ADR-005-exceptions-and-the-rest-code-block.md)).
+The package gives you parts, not a base controller and not generated endpoints.
+A handler reads the request with one part, does its work, and writes the answer
+with another, so its code shows what it does
+([ADR-001](docs/adr/ADR-001-the-conventions-as-parts-a-handler-calls.md)). A
+mistake of the client is an exception that knows its status and header fields,
+and one middleware turns it into problem details.
+
+| You want to | Use | See |
+|---|---|---|
+| serve one resource as HAL, HAL-FORMS, JSON:API or plain JSON | the responder | [Responses](#responses) |
+| answer 304 to a client that already holds the resource | entity tags and dates | [Responses](#responses) |
+| stop a client from overwriting a change it has not read | preconditions | [Conditional requests](#conditional-requests) |
+| accept a JSON body without trusting its size, type or depth | the body readers | [Request content](#request-content) |
+| accept a partial update | JSON Merge Patch or JSON Patch | [Patches](#patches) |
+| page a list, or walk a long one | page links or signed cursors | [Pages](#pages), [Page cursors](#page-cursors) |
+| start a report and let the client follow it | a 202 with its monitor | [Responses](#responses) |
+| retire a version of the API | the deprecation middleware | [Discovery and deprecation](#discovery-and-deprecation) |
+| offer a format of your own, such as CSV | the negotiator alone | [Content negotiation](#content-negotiation) |
+
+**Boundaries.** The parts read and write PSR-7 messages, so they fit any PSR-15
+application. Your application routes the request, decides who may do what, checks
+the values against its rules, and stores the result. The neighbouring packages
+are [router](https://github.com/KaririCode-PHP/router) for the routes,
+[validator](https://github.com/KaririCode-PHP/validator) for the values,
+[query-filter](https://github.com/KaririCode-PHP/query-filter) for filters and
+sorts, and [openapi](https://github.com/KaririCode-PHP/openapi) for the
+description of the API.
+
+## Features
+
+**Answering**
+
+- **Content negotiation.** The Accept header chooses among the types you offer,
+  by the specificity and weight rules of RFC 9110. A header that does not parse
+  is disregarded; nothing acceptable is 406. It works for any media type, not
+  only the four built-in formats. [Content negotiation](#content-negotiation)
+- **Four formats from one resource.** HAL is the default; HAL-FORMS adds the
+  forms that tell a client how to send a change; JSON:API and plain JSON are
+  chosen by the client. You may offer fewer. [Responses](#responses),
+  [Forms](#forms)
+- **Success statuses.** 200, 201 with its Location, 202 with a monitor and
+  Retry-After, 204, and 304. [Responses](#responses)
+- **Validators and cache policy.** Each representation carries a strong ETag and,
+  when you give the date, Last-Modified. A policy says do not store, validate
+  before each use, or fresh for some seconds, private when asked.
+  [Responses](#responses)
+
+**Reading**
+
+- **JSON bodies.** An allow list of media types, UTF-8 only, a byte limit counted
+  while reading and a depth limit. An integer beyond PHP's range stays a string.
+  [Request content](#request-content)
+- **JSON:API documents.** One resource or a list, read into resource objects
+  under the same limits. [Request content](#request-content)
+- **PATCH.** JSON Merge Patch for members to change or remove, JSON Patch for
+  ordered operations with tests. A JSON Patch applies whole or not at all.
+  [Patches](#patches)
+- **Conditional requests.** If-Match, If-None-Match and the two date fields, in
+  the order of RFC 9110. An option answers 428 to a PUT, PATCH or DELETE without
+  a precondition. [Conditional requests](#conditional-requests)
+
+**Collections**
+
+- **Page links.** First, previous, next and last for pages by number and size,
+  keeping the filters of the request. [Pages](#pages)
+- **Page cursors.** Signed positions for a keyset walk over integer sort keys,
+  each bound to a scope (collection, filter, sort, caller) and to a lifetime. A
+  typed scope names the tenant, the principal and the grants, and a key ring lets
+  keys rotate without breaking open walks. [Page cursors](#page-cursors)
+
+**Around the handlers**
+
+- **Problem details.** A middleware answers the client errors that the package
+  throws with their exact status, header fields and code, as RFC 9457 JSON.
+  [Problem details](#problem-details), [Errors](#errors)
+- **API catalog.** A handler for `/.well-known/api-catalog` that lists the APIs
+  of a host and their descriptions.
+  [Discovery and deprecation](#discovery-and-deprecation)
+- **Deprecation notices.** A middleware that writes Deprecation, Sunset and the
+  link to your policy. [Discovery and deprecation](#discovery-and-deprecation)
+
+| Integration | How |
+|---|---|
+| PSR-7, PSR-15, PSR-17 | requests, handlers, middleware and response factories; kariricode/http is the default implementation |
+| kariricode/hateoas | the resources, collections, forms and links that a response renders |
+| kariricode/query-filter | optional: reads the rest of the query beside a [page cursor](#page-cursors) |
+| A KaririCode container | optional: a [service provider](#service-provider) shares one setup of the parts |
+| `kcli` | optional: `kcli add rest-api` and `kcli make:resource`; see [Service provider](#service-provider) |
 
 ## Requirements
 
-PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17),
-`kariricode/hateoas` ^3.1 (the representations, their forms and the
-JSON:API reader), `kariricode/exception`
-^2.1.10 (the family bases and the REST block of codes, which 2.1.10
-registers) and `kariricode/contract` ^2.16 (the service provider)
+PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17;
+Composer installs 6.3.0 or later, the first that accepts Exception 3),
+`kariricode/hateoas` ^3.2 (the representations, their forms and the
+JSON:API reader), `kariricode/exception` ^3.0 (the family bases and the
+registry of the REST block of codes) and `kariricode/contract` ^2.16 (the
+service provider)
 ([ADR-004](docs/adr/ADR-004-dependencies-and-the-formats.md)).
 
 ## Installation
@@ -111,9 +165,15 @@ composer require kariricode/rest-api
 A handler returns an order as the client asks for it. The same `Resource`
 is HAL by default, JSON:API for `application/vnd.api+json`, and the HAL
 object for `application/json`; a client that sends back the ETag it holds
-gets 304.
+gets 304. Save this as a file beside `vendor/` and run it:
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
 use KaririCode\Hateoas\Core\Link\Link;
 use KaririCode\Hateoas\Core\Resource\Resource;
 use KaririCode\Http\Core\Message\ServerRequest;
@@ -126,6 +186,7 @@ $response = $responder->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'a
 
 echo $response->getStatusCode(), ' ', $response->getHeaderLine('Content-Type'), "\n";
 // 200 application/vnd.api+json
+assert($response->getHeaderLine('Content-Type') === 'application/vnd.api+json');
 echo $response->getHeaderLine('Vary'), ' ', $response->getHeaderLine('ETag'), "\n";
 // Accept "lyZPMmApTGV9hBVosRcZGtWvno8Larfx5MmkGoP4f5k"
 echo $response->getBody(), "\n";
@@ -138,6 +199,7 @@ $again = $responder->ok(new ServerRequest('GET', '/orders/7', [
 
 echo $again->getStatusCode(), ' ', $again->getHeaderLine('ETag'), "\n";
 // 304 "lyZPMmApTGV9hBVosRcZGtWvno8Larfx5MmkGoP4f5k"
+assert($again->getStatusCode() === 304);
 ```
 
 ## Content negotiation
@@ -204,7 +266,7 @@ try {
     $responder->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'text/html']), $order);
 } catch (RequestRejectedException $e) {
     echo $e->status->code(), ' ', $e->getMessage(), "\n";
-    // 406 [REST_4500] The resource is available as application/hal+json, application/json; the Accept header allows none of them.
+    // 406 [REST_4500] The resource is available as "application/hal+json", "application/json"; the Accept header allows none of them.
 }
 ```
 
@@ -377,10 +439,11 @@ any operation runs, then applied in order; when one fails, none applies.
 The mistakes have the statuses of RFC 5789 §2.2: another format is 415 with
 `Accept-Patch`; a malformed patch is 400 (4507); a location that does not
 exist or a test that does not hold is 409 (4521); a result that is not an
-object or array is 422 (4508). The handler checks the rules of the resource
-on the result before it stores it. `$patch->mediaTypes` is the list for
-Accept-Patch, which kariricode/http's `RouterRequestHandler` writes on the
-204 of OPTIONS when it is given the list.
+object or array, and a JSON Patch that asks for more work than one request
+may ([Limits](#limits)), is 422 (4508). The handler checks the rules of the
+resource on the result before it stores it. `$patch->mediaTypes` is the list
+for Accept-Patch, which kariricode/http's `RouterRequestHandler` writes on
+the 204 of OPTIONS when it is given the list.
 
 ## Conditional requests
 
@@ -455,7 +518,7 @@ $response = (new RestProblemMiddleware())->process(new ServerRequest('POST', '/o
 echo $response->getStatusCode(), ' ', $response->getHeaderLine('Content-Type'), "\n";
 // 415 application/problem+json
 echo $response->getBody(), "\n";
-// {"type":"about:blank","title":"Unsupported Media Type","status":415,"detail":"The request content must be application/json, in UTF-8.","code":"REST_4501"}
+// {"type":"about:blank","title":"Unsupported Media Type","status":415,"detail":"The request content must be \"application/json\", in UTF-8.","code":"REST_4501"}
 ```
 
 `detail` and `code` are what kariricode/exception's `Failure` gives the
@@ -634,10 +697,12 @@ $container->register(new RestApiServiceProvider(
 ```
 
 It binds `Responder`, `JsonBody`, `Preconditions`, `RestProblemMiddleware`,
-`PatchBody`, `JsonApiBody` and `RequestPageLinks` as instances. `composer.json` declares it under
-`extra.kariricode.providers`, so kariricode/framework 6.1 boots it with
-the defaults when the package is installed; an application that builds it
-with its own parts, as above, passes that instance, which takes the place
+`PatchBody`, `JsonApiBody` and `RequestPageLinks` as instances. The cursors,
+the API catalog and the deprecation middleware need a key, addresses or dates
+of yours, so the application binds them itself. `composer.json` declares the
+provider under `extra.kariricode.providers`, so kariricode/framework 6.1 boots
+it with the defaults when the package is installed; an application that builds
+it with its own parts, as above, passes that instance, which takes the place
 of the declared class.
 
 In an application that `kcli new` created, `kcli add rest-api` writes
@@ -650,6 +715,18 @@ through a flow that answers 422 with one entry per invalid field.
 
 ## Limits
 
+- `Preconditions` compares the request with the tag you pass, before your write.
+  Two requests can pass the check together, so make the write itself conditional
+  in the store (`UPDATE … WHERE version = ?`) when that matters.
+- `requireForUnsafe` asks for a precondition, not for If-Match: an
+  If-None-Match with any tag that does not match, If-Match: `*`, or a valid
+  If-Unmodified-Since when you pass no modification date, lets the change
+  proceed. A POST is never asked for one.
+- `Responder` writes the hash of the content it renders as the ETag. Two formats
+  share a tag only when their content is the same, as that of HAL and JSON is;
+  JSON:API has its own. It takes no tag of yours for a 200 or a 201. Compare
+  If-Match with the tag of the same representation, or set the `ETag` of the
+  response yourself when your tags are version numbers.
 - `Responder::ok()` renders the representation to hash it, so a 304 costs
   the rendering; a handler that knows the version of a resource cheaply
   evaluates `Preconditions` with that tag first.
@@ -657,18 +734,37 @@ through a flow that answers 422 with one entry per invalid field.
   and JSON; no JSON:API extension is applied. A client that asks only for
   HAL-FORMS, of a representation without forms, receives HAL.
 - `JsonApiBody` does not compare a resource object with the route; the
-  handler does, and answers 409.
+  handler does, and answers 409. A document that breaks the rules of JSON:API
+  is an exception of kariricode/hateoas, which `RestProblemMiddleware` lets
+  through: keep `ProblemDetailsMiddleware` around it.
 - A patched resource is held as PHP arrays: an object whose member names
   are 0 to n-1 in order reads as an array, and the empty array as an
   object.
+- The operations of one JSON Patch may copy as many bytes, as JSON, as
+  `maxBytes` allows the patch, and at least 1 MiB. A location, with the value
+  that an operation puts there, has at most 512 levels. What the
+  operations move and build again is limited too, at 100 times the copies. A
+  patch beyond that is 422 (4508): the client splits it, or sends the value.
+- `maxBytes` counts the bytes of the content, not the memory that PHP needs for
+  the decoded value: up to about 90 times as much in `JsonBody` and
+  `JsonApiBody`, and 180 times in `PatchBody` (PHP 8.4). With a `memory_limit`
+  of 128 MB, set a lower `maxBytes`, such as 512 KiB, where a client may send
+  JSON.
 - Compressed request content is refused; a client sends it plain.
 - `Responder` writes strong ETags only.
 - Page links are offset pages, by number and size; cursor pages read
   `page[after]` or `page[before]`, never both, with integer keys and no
-  snapshot.
+  snapshot. The sort keys in a cursor are signed, not encrypted: the client can
+  read them. A cursor does not authorize anyone; check access on every page.
+- `DeprecationMiddleware` marks the responses a handler returns, not a failure
+  thrown past it.
 
-[SPEC-001 §9](docs/spec/SPEC-001-rest-api.md#9-known-limits) lists them
-with their reasons.
+The reasons are in [SPEC-001 §9](docs/spec/SPEC-001-rest-api.md#9-known-limits)
+and in the decision records:
+[ADR-003](docs/adr/ADR-003-preconditions-and-content-are-read-strictly.md) for
+preconditions and entity tags,
+[ADR-011](docs/adr/ADR-011-deprecation-and-the-api-catalog.md) for deprecation,
+[ADR-013](docs/adr/ADR-013-page-cursors.md) for cursors.
 
 ## Architecture
 
@@ -680,10 +776,10 @@ with their reasons.
 | `src/Exception` | 16 | `RestCode`, the marker `RestException`, the interface `RequestRejectedException`, and thirteen final exceptions, one per code |
 | `src/Integration/Http` | 5 | `RestProblemMiddleware`, `RequestPageLinks`, `RequestCursor`, `DeprecationMiddleware`, `ApiCatalog` |
 | `src/Provider` | 1 | `RestApiServiceProvider` |
-| `tests` | 22 | Unit, Conformance |
+| `tests` | 26 | Unit, Conformance |
 
 Details: [docs/README.md](docs/README.md). Quality gates and measured
-results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
+results: [QD-V4110](docs/quality/QD-V4110-COMPLIANCE.md). Working on the
 package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
 [SECURITY.md](SECURITY.md).
 
@@ -697,7 +793,7 @@ request ─▶ RestProblemMiddleware ─▶ handler ─┬─ JsonBody ─▶ ar
                                              └─ Responder(Resource) ─▶ 200 / 201 / 202 / 204 / 304 / 406
                                                   ├─ Negotiator(Accept) ─▶ Format
                                                   └─ kariricode/hateoas ─▶ HAL, HAL-FORMS, JSON:API, JSON
-kariricode/exception ^2.1.10   family bases · Failure · REST 4500–4599
+kariricode/exception ^3.0   family bases · Failure · REST 4500–4599
 ```
 
 kariricode/http carries the messages and answers other failures with its
@@ -717,7 +813,7 @@ case and `getCode()` its integer; `$e->status` is the HTTP status that
 answers it and `$e->headers` the fields it needs. Messages start with
 `[REST_45xx]`, name the rule and the server's own values, and never repeat
 what the client sent (Specification E-047). Every class implements
-`RestException`; the interface `RequestRejectedException` (4500–4508)
+`RestException`; the interface `RequestRejectedException` (4500–4509)
 keeps the name of the 1.x class, so a `catch` of it keeps working
 ([ADR-005](docs/adr/ADR-005-exceptions-and-the-rest-code-block.md)).
 
@@ -731,7 +827,7 @@ keeps the name of the 1.x class, so a `catch` of it keeps working
 | REST_4505 | `UnsupportedContentCoding` | `UnsupportedContentCodingException` | `RequestRejectedException` | Protocol | 415, with `Accept-Encoding` | `encoded()` |
 | REST_4506 | `MalformedPrecondition` | `MalformedPreconditionException` | `RequestRejectedException` | Protocol | 400 | `notEntityTags()` |
 | REST_4507 | `MalformedPatch` | `MalformedPatchException` | `RequestRejectedException` | Protocol | 400 | `notOperations()`, `operationOutOfGrammar()`, `notAPointer()`, `moveIntoItsChildren()` |
-| REST_4508 | `UnprocessablePatch` | `UnprocessablePatchException` | `RequestRejectedException` | Validation | 422 | `notAContainer()` |
+| REST_4508 | `UnprocessablePatch` | `UnprocessablePatchException` | `RequestRejectedException` | Validation | 422 | `notAContainer()`, `beyondTheLimits()` |
 | REST_4509 | `InvalidCursor` | `InvalidCursorException` | `RequestRejectedException` | Protocol | 400 | `notIssued()`, `ofAnotherScope()`, `expired()`, `rangeNotSupported()` |
 | REST_4520 | `PreconditionFailed` | `PreconditionFailedException` | — | Conflict | 412 | `failed()` |
 | REST_4521 | `PatchConflict` | `PatchConflictException` | — | Conflict | 409 | `locationMissing()`, `testFailed()` |
@@ -752,14 +848,11 @@ try {
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and
-ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record,
-measured on the CI run of the revision, is
-[QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | REST 4500–4599 |
@@ -776,10 +869,10 @@ ASVS 5.0 requirements the package touches, with the tests behind them:
 
 ## Compatibility
 
-The 32 `@api` types are covered: within 2.x, a release does not remove or
+The 40 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
-(KaririCode Specification 4.8 §32.3). The promise also covers the codes of
+(KaririCode Specification 4.11.0 §32.3). The promise also covers the codes of
 `RestCode`, the statuses and header fields of each exception, and the
 choices of the negotiation. Message texts are not part of it;
 `Core\AcceptHeader`, `Core\HttpDate`, `Core\Content`, `Core\JsonPatch`,
@@ -811,7 +904,8 @@ statuses and the header fields keep their values.
 The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
 (`kcode`): `devkit.php` pins them, `devkit.lock` locks what they install,
 and they run the configs committed at the root; `require-dev` is empty.
-Install kcode 1.9.2 once, on PHP 8.4, then:
+Install once the `kcode` release that [ci.yml](.github/workflows/ci.yml) pins
+by version and SHA-256, then:
 
 ```bash
 composer install    # the runtime, from composer.lock
@@ -845,8 +939,9 @@ documentation, its links and their anchors.
 
 ## Documentation
 
-- [SPEC-001: kariricode/rest-api 2.3.0](docs/spec/SPEC-001-rest-api.md)
-- [Architecture decision records](docs/adr) (12)
+- [SPEC-001: kariricode/rest-api 2.x](docs/spec/SPEC-001-rest-api.md)
+- [Architecture decision records](docs/adr) (15)
+- [QD-V4110-COMPLIANCE: kariricode/rest-api 2.4.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\RestApi — Documentation](docs/README.md)

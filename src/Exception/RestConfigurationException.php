@@ -34,7 +34,20 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     new MediaType('application', '*');   // RestConfigurationException REST_4570
+ * ```php
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\Exception\RestConfigurationException;
+ * use KaririCode\RestApi\ValueObject\MediaType;
+ *
+ * try {
+ *     new MediaType('application', '*');
+ * } catch (RestConfigurationException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::InvalidSetting && $refused->status->code() === 500);
+ * ```
  *
  * References: RFC 9110 §8.3.1, §8.8.3; ADR-001, ADR-004; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.

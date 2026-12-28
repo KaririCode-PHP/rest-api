@@ -34,7 +34,23 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * Example:
  *
- *     $cursor = (new RequestCursor($cursors))->read($request, scope: $scope, now: new DateTimeImmutable());
+ * ```php
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Cursors;
+ * use KaririCode\RestApi\Integration\Http\RequestCursor;
+ *
+ * $key = str_repeat('k', 32);   // 32 random bytes or more in a real application
+ * $now = new DateTimeImmutable('2027-01-10 12:00:00 UTC');
+ * $cursors = new Cursors($key);
+ * $pages = new RequestCursor($cursors);
+ * $after = $cursors->issue([812], 'orders', $now);
+ *
+ * $request = (new ServerRequest('GET', '/orders'))
+ *     ->withQueryParams(['page' => ['after' => $after, 'size' => '20']]);
+ *
+ * assert($pages->read($request, 'orders', $now)?->keys === [812]);
+ * assert($pages->query($request) === ['page' => ['size' => '20']]);   // for the query parser
+ * ```
  *
  * References: JSON:API "Cursor Pagination" profile; ADR-013, ADR-014, ADR-015;
  * kariricode/query-filter ADR-008.

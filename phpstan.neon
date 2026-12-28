@@ -1,7 +1,7 @@
 includes:
-    # Spec 4.6 §13: cognitive complexity <= 15 per method; kcode installs
-    # the rule with the toolchain (devkit.php).
-    - .kcode/vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+    # Specification 4.10.1 E-099: cognitive complexity <= 15 per method;
+    # DevKit provides the first-party rule.
+    - .kcode/cognitive/extension.neon
 
 parameters:
     level: max

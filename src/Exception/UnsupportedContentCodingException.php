@@ -32,7 +32,30 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $jsonBody->read($gzippedRequest);   // UnsupportedContentCodingException REST_4505, 415
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\Exception\UnsupportedContentCodingException;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'application/json', 'Content-Encoding' => 'gzip'],
+ *     (new HttpFactory())->createStream('...'),
+ * );
+ *
+ * try {
+ *     (new JsonBody())->read($request);
+ * } catch (UnsupportedContentCodingException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::UnsupportedContentCoding);
+ * assert($refused->status->code() === 415);
+ * ```
  *
  * References: RFC 9110 §8.4, §12.5.3, §15.5.16; ADR-003; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.

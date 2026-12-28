@@ -16,6 +16,7 @@ use KaririCode\RestApi\ValueObject\EntityTag;
 use KaririCode\RestApi\ValueObject\EntityTags;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -143,6 +144,47 @@ final class PreconditionsTest extends TestCase
         $preconditions->assert(new ServerRequest('DELETE', '/orders/7'), $current);
     }
 
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function stale(): iterable
+    {
+        yield 'If-Match with an older tag' => ['PUT', ['If-Match' => '"v6"']];
+        yield 'If-Match with a weak tag' => ['PATCH', ['If-Match' => 'W/"v7"']];
+        yield 'If-Unmodified-Since before the change' => ['DELETE', ['If-Unmodified-Since' => self::BEFORE]];
+        yield 'If-None-Match any, on a resource that exists' => ['PUT', ['If-None-Match' => '*']];
+    }
+
+    /** @param array<string, string> $headers */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('stale')]
+    public function aChangeWhosePreconditionDoesNotHoldIs412(string $method, array $headers): void
+    {
+        $this->expectExceptionObject(PreconditionFailedException::failed());
+
+        (new Preconditions())->assert(new ServerRequest($method, '/orders/7', $headers), new EntityTag('v7'), new DateTimeImmutable(self::AT));
+    }
+
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function unconditional(): iterable
+    {
+        yield 'a PUT' => ['PUT', []];
+        yield 'a PATCH' => ['PATCH', []];
+        yield 'a DELETE' => ['DELETE', []];
+        yield 'an If-Unmodified-Since that is no date' => ['PUT', ['If-Unmodified-Since' => 'yesterday']];
+        yield 'If-Modified-Since, which guards no change' => ['PUT', ['If-Modified-Since' => self::AFTER]];
+    }
+
+    /** @param array<string, string> $headers */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('unconditional')]
+    public function aChangeWithoutTheRequiredPreconditionIs428(string $method, array $headers): void
+    {
+        $this->expectExceptionObject(PreconditionRequiredException::ifMatchMissing());
+
+        (new Preconditions(requireForUnsafe: true))->assert(new ServerRequest($method, '/orders/7', $headers), new EntityTag('v7'), new DateTimeImmutable(self::AT));
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function malformed(): iterable
     {
@@ -157,6 +199,7 @@ final class PreconditionsTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('malformed')]
     public function aMalformedListIsRefusedRatherThanGuessed(string $field, string $value): void
     {

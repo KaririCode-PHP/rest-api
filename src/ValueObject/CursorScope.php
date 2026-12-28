@@ -22,7 +22,22 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Example:
  *
- *     $scope = new CursorScope(resource: 'orders', audience: $audience, filter: '', sort: 'id');
+ * ```php
+ * use KaririCode\RestApi\Core\Cursors;
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ * use KaririCode\RestApi\ValueObject\CursorAudience;
+ * use KaririCode\RestApi\ValueObject\CursorScope;
+ *
+ * $key = str_repeat('k', 32);   // 32 random bytes or more in a real application
+ * $now = new DateTimeImmutable('2027-01-10 12:00:00 UTC');
+ * $audience = new CursorAudience(tenant: 'shop', principal: '42', authorization: 'grants-7');
+ * $scope = new CursorScope(resource: 'orders', audience: $audience, filter: '', sort: 'id');
+ * $cursors = new Cursors($key);
+ *
+ * $cursor = $cursors->issue([812], $scope, $now);
+ *
+ * assert($cursors->read($cursor, CursorEdge::After, $scope, $now)->keys === [812]);
+ * ```
  *
  * References: ADR-014.
  *

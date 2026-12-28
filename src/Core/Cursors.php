@@ -36,8 +36,19 @@ use SensitiveParameter;
  *
  * Example:
  *
- *     $cursors = new Cursors(key: $secret, lifetime: 900);
- *     $next = $cursors->issue(keys: [3, 812], scope: $scope, now: new DateTimeImmutable());
+ * ```php
+ * use KaririCode\RestApi\Core\Cursors;
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ *
+ * $key = str_repeat('k', 32);   // 32 random bytes or more in a real application
+ * $now = new DateTimeImmutable('2027-01-10 12:00:00 UTC');
+ * $cursors = new Cursors(key: $key, lifetime: 900);
+ *
+ * $next = $cursors->issue(keys: [3, 812], scope: 'orders:tenant-4', now: $now);
+ * $read = $cursors->read($next, CursorEdge::After, 'orders:tenant-4', $now);
+ *
+ * assert($read->keys === [3, 812]);
+ * ```
  *
  * References: JSON:API "Cursor Pagination" profile; RFC 2104; ADR-013;
  * kariricode/query-filter ADR-008.

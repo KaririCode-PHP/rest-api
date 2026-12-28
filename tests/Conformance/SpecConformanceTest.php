@@ -266,27 +266,36 @@ final class SpecConformanceTest extends TestCase
             }
 
             foreach (self::ownMethods($type) as $method) {
-                $name = $method->getName();
-
-                if (preg_match('/\Aget(?:[A-Z_]|\z)/', $name) === 1 && $method->getNumberOfParameters() === 0) {
-                    $found[] = $relative . '::' . $name . ': zero-argument getter (§18)';
-                }
-
-                if (preg_match('/\Aset[A-Z]/', $name) === 1) {
-                    $found[] = $relative . '::' . $name . ': setter (§18)';
-                }
-
-                if (in_array(needle: strtolower($name), haystack: ['toarray', 'fromarray', 'jsonserialize', 'tojson'], strict: true)) {
-                    $found[] = $relative . '::' . $name . ': serializes itself (§18)';
-                }
-
-                if (str_starts_with($name, '__') && $name !== '__construct') {
-                    $found[] = $relative . '::' . $name . ': magic method (§29.2)';
-                }
+                $found = [...$found, ...self::forbiddenMethodPatterns($relative, $method)];
             }
         }
 
         self::assertSame([], $found);
+    }
+
+    /** @return list<string> */
+    private static function forbiddenMethodPatterns(string $relative, ReflectionMethod $method): array
+    {
+        $found = [];
+        $name = $method->getName();
+
+        if (preg_match('/\Aget(?:[A-Z_]|\z)/', $name) === 1 && $method->getNumberOfParameters() === 0) {
+            $found[] = $relative . '::' . $name . ': zero-argument getter (§18)';
+        }
+
+        if (preg_match('/\Aset[A-Z]/', $name) === 1) {
+            $found[] = $relative . '::' . $name . ': setter (§18)';
+        }
+
+        if (in_array(needle: strtolower($name), haystack: ['toarray', 'fromarray', 'jsonserialize', 'tojson'], strict: true)) {
+            $found[] = $relative . '::' . $name . ': serializes itself (§18)';
+        }
+
+        if (str_starts_with($name, '__') && $name !== '__construct') {
+            $found[] = $relative . '::' . $name . ': magic method (§29.2)';
+        }
+
+        return $found;
     }
 
     /** §30: no method takes an `object`; a parameter names the type it needs. */
@@ -536,14 +545,14 @@ final class SpecConformanceTest extends TestCase
         $composer = self::composer();
 
         self::assertSame(
-            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^2.1.10', 'kariricode/hateoas' => '^3.1', 'kariricode/http' => '^6.0.1'],
+            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^3.0', 'kariricode/hateoas' => '^3.2', 'kariricode/http' => '^6.0.1'],
             self::at($composer, 'require'),
             'ADR-004: PSR-7 and PSR-15 through kariricode/http, the representations of kariricode/hateoas, the service provider of kariricode/contract, and the families and the REST block of kariricode/exception 2.1.10 (ADR-005)',
         );
         // No QA tool in require-dev: the toolchain comes from devkit.php.
         self::assertNull(self::at($composer, 'require-dev'));
         self::assertSame(
-            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 1], 'spec' => '4.8.1', 'error-code-range' => 'REST 4500–4599', 'providers' => [\KaririCode\RestApi\Provider\RestApiServiceProvider::class], 'recipe' => ['files' => ['recipe/rest-api.php' => 'config/packages/rest-api.php']]],
+            ['arfa' => ['version' => '1.3', 'level' => 1], 'asvs' => ['version' => '5.0', 'level' => 1], 'spec' => '4.11.0', 'error-code-range' => 'REST 4500–4599', 'providers' => [\KaririCode\RestApi\Provider\RestApiServiceProvider::class], 'recipe' => ['files' => ['recipe/rest-api.php' => 'config/packages/rest-api.php']]],
             self::at($composer, 'extra', 'kariricode'),
             '§29.3 G4 and E-044',
         );

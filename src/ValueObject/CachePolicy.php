@@ -27,8 +27,14 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Example:
  *
- *     $responder->ok($request, $order, cache: CachePolicy::fresh(60, private: true));
- *     // Cache-Control: private, max-age=60, on the 200 and on the 304
+ * ```php
+ * use KaririCode\RestApi\ValueObject\CachePolicy;
+ *
+ * $cache = CachePolicy::fresh(60, private: true);
+ *
+ * assert($cache->field === 'private, max-age=60');
+ * assert(CachePolicy::noStore()->field === 'no-store');
+ * ```
  *
  * References: RFC 9111 §1.2.2, §4.2.2, §5.2.2; RFC 9110 §15.4.5; Fielding
  * 2000 §5.1.4 (Cache); ADR-008.

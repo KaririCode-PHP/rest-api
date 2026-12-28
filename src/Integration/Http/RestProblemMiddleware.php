@@ -21,8 +21,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 /**
  * Catches what the package throws for a request the client must fix and
- * answers it as RFC 9457 problem details with its exact status (406, 412,
- * 413, 415, 428 or 400) and the header fields it needs, such as the
+ * answers it as RFC 9457 problem details with its exact status (400, 406,
+ * 409, 412, 413, 415, 422 or 428) and the header fields it needs, such as the
  * Accept of a 415: the shape kariricode/http's `ProblemDetailsMiddleware`
  * writes (`type`, `title`, `status`, and the `detail` and `code` that
  * kariricode/exception's `Failure` gives), where that one would answer by
@@ -38,9 +38,30 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * Example:
  *
- *     $app = (new MiddlewareDispatcher($router))
- *         ->pipe(new ProblemDetailsMiddleware())
- *         ->pipe(new RestProblemMiddleware());
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
+ * use Psr\Http\Message\ResponseInterface;
+ * use Psr\Http\Message\ServerRequestInterface;
+ * use Psr\Http\Server\RequestHandlerInterface;
+ *
+ * $handler = new class implements RequestHandlerInterface {
+ *     public function handle(ServerRequestInterface $request): ResponseInterface
+ *     {
+ *         (new JsonBody())->read($request);
+ *
+ *         return (new HttpFactory())->createResponse(201);
+ *     }
+ * };
+ * $request = new ServerRequest('POST', '/orders', ['Content-Type' => 'text/plain']);
+ *
+ * $response = (new RestProblemMiddleware())->process($request, $handler);
+ *
+ * assert($response->getStatusCode() === 415);
+ * assert($response->getHeaderLine('Content-Type') === 'application/problem+json');
+ * ```
  *
  * References: RFC 9457 §3; RFC 9110 §15.5; kariricode/http ADR-008;
  * ADR-005.

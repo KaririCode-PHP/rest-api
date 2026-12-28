@@ -21,7 +21,9 @@ namespace KaririCode\RestApi\Exception;
  * (REST_4506), NotAcceptableException (REST_4500),
  * PreconditionRequiredException (REST_4504),
  * UnsupportedContentCodingException (REST_4505),
- * UnsupportedMediaTypeException (REST_4501). Since 2.0.0 it is an
+ * UnsupportedMediaTypeException (REST_4501), MalformedPatchException
+ * (REST_4507), UnprocessablePatchException (REST_4508),
+ * InvalidCursorException (REST_4509). Since 2.0.0 it is an
  * interface: each failure is its own final class (ADR-006), and a catch of
  * this name keeps working.
  *
@@ -34,7 +36,29 @@ namespace KaririCode\RestApi\Exception;
  *
  * Example:
  *
- *     try { $data = $jsonBody->read($request); } catch (RequestRejectedException $e) { return $problems->of($e); }
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\RequestRejectedException;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'text/plain'],
+ *     (new HttpFactory())->createStream('total=90'),
+ * );
+ *
+ * try {
+ *     (new JsonBody())->read($request);
+ * } catch (RequestRejectedException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * // answer with the status and the header fields the failure carries
+ * assert($refused->status->code() === 415 && isset($refused->headers['Accept']));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006.
  *

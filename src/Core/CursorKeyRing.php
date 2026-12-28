@@ -25,7 +25,23 @@ use KaririCode\RestApi\ValueObject\CursorScope;
  *
  * Side effects: none.
  *
- * Example: new CursorKeyRing(new Cursors($active), [new Cursors($old)]);
+ * Example:
+ *
+ * ```php
+ * use KaririCode\RestApi\Core\CursorKeyRing;
+ * use KaririCode\RestApi\Core\Cursors;
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ *
+ * $key = str_repeat('k', 32);   // 32 random bytes or more in a real application
+ * $now = new DateTimeImmutable('2027-01-10 12:00:00 UTC');
+ * $old = new Cursors($key);
+ * $ring = new CursorKeyRing(new Cursors(str_repeat('n', 32)), [$old]);
+ *
+ * // a cursor issued before the key was rotated is still honoured
+ * $cursor = $old->issue([812], 'orders', $now);
+ *
+ * assert($ring->read($cursor, CursorEdge::After, 'orders', $now)->keys === [812]);
+ * ```
  *
  * References: ADR-015.
  *

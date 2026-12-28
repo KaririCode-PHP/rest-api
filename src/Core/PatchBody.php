@@ -31,8 +31,10 @@ use stdClass;
  *
  * A Content-Type of another format is 415 with Accept-Patch; a document
  * that does not parse is 400; a JSON Patch the resource does not allow is
- * 409; a result that is not an object or array is 422 (RFC 5789 §2.2).
- * The formats, for Accept-Patch in an OPTIONS answer, are `mediaTypes`.
+ * 409; a result that is not an object or array is 422 (RFC 5789 §2.2), and
+ * so is a JSON Patch whose operations ask for more than its size allows
+ * (JsonPatch). The formats, for Accept-Patch in an OPTIONS answer, are
+ * `mediaTypes`.
  *
  * Preconditions: a list of PatchFormat, at least one, each once; limits
  * as JsonBody's.
@@ -43,8 +45,22 @@ use stdClass;
  *
  * Example:
  *
- *     $patch = new PatchBody();
- *     $order = $patch->apply($request, $repository->find($id));   // Content-Type: application/merge-patch+json, {"status":"paid"}
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\PatchBody;
+ *
+ * $request = new ServerRequest(
+ *     'PATCH',
+ *     '/orders/7',
+ *     ['Content-Type' => 'application/merge-patch+json'],
+ *     (new HttpFactory())->createStream('{"status":"paid","note":null}'),
+ * );
+ *
+ * $order = (new PatchBody())->apply($request, ['status' => 'open', 'note' => 'gift', 'total' => 90]);
+ *
+ * assert($order === ['status' => 'paid', 'total' => 90]);
+ * ```
  *
  * References: RFC 5789 §2, §2.2, §3.1; RFC 7396 §2, §3; RFC 6902; RFC
  * 6901; RFC 9110 §15.5.16; ADR-010.
@@ -53,6 +69,9 @@ use stdClass;
  */
 final readonly class PatchBody
 {
+    /** What the copies of a JSON Patch may take at least, in bytes, so that a small maxBytes does not refuse to copy a member of the resource. */
+    private const int LEAST_COPIED = 1_048_576;
+
     /** @var list<string> the media types of the formats, in the order given: the value of Accept-Patch */
     public array $mediaTypes;
 
@@ -93,7 +112,7 @@ final readonly class PatchBody
      *
      * @return array<array-key, mixed>
      *
-     * @throws RequestRejectedException 4505 for a content coding, 4501 for another media type or charset, 4502 for content beyond maxBytes, 4503 for content that is not JSON within maxDepth, 4507 for a JSON Patch out of its grammar, 4508 for a result that is not an object or array
+     * @throws RequestRejectedException 4505 for a content coding, 4501 for another media type or charset, 4502 for content beyond maxBytes, 4503 for content that is not JSON within maxDepth, 4507 for a JSON Patch out of its grammar, 4508 for a result that is not an object or array, or a JSON Patch beyond the limits of its work
      * @throws PatchConflictException 4521 for a JSON Patch the resource does not allow
      */
     public function apply(ServerRequestInterface $request, array $target): array
@@ -102,7 +121,7 @@ final readonly class PatchBody
 
         $format = $this->format($request);
 
-        return self::container(self::patch(format: $format, target: $target, document: $this->content->decode($this->content->text($request), objects: true)));
+        return self::container($this->patch(format: $format, target: $target, document: $this->content->decode($this->content->text($request), objects: true)));
     }
 
     /** @throws RestConfigurationException 4570 for something else than PatchFormat */
@@ -114,12 +133,14 @@ final readonly class PatchBody
     /**
      * @param array<array-key, mixed> $target
      *
-     * @throws RequestRejectedException 4507 for a JSON Patch out of its grammar
+     * @throws RequestRejectedException 4507 for a JSON Patch out of its grammar, 4508 for one beyond the limits of its work
      * @throws PatchConflictException 4521 for a JSON Patch the resource does not allow
      */
-    private static function patch(PatchFormat $format, array $target, mixed $document): mixed
+    private function patch(PatchFormat $format, array $target, mixed $document): mixed
     {
-        return $format === PatchFormat::Merge ? self::merge(target: $target, patch: $document) : (new JsonPatch())->apply(document: $target, patch: $document);
+        return $format === PatchFormat::Merge
+            ? self::merge(target: $target, patch: $document)
+            : (new JsonPatch(maxCopied: max($this->maxBytes, self::LEAST_COPIED)))->apply(document: $target, patch: $document);
     }
 
     /**
@@ -144,14 +165,12 @@ final readonly class PatchBody
 
         $members = get_object_vars($patch);
         $merged = is_array($target) && !JsonPatch::isArray($target) ? $target : [];
+        $kept = array_filter($members, static fn(mixed $member): bool => $member !== null);
+        $names = array_keys($kept);
+        // The object is built once: a copy of it for every member would take time that grows with their square.
+        $changed = array_combine($names, array_map(static fn(int|string $name): mixed => self::merge(target: $merged[$name] ?? null, patch: $members[$name]), $names));
 
-        foreach (array_keys($members) as $name) {
-            $merged = $members[$name] === null
-                ? array_diff_key($merged, [$name => null])
-                : array_replace($merged, [$name => self::merge(target: $merged[$name] ?? null, patch: $members[$name])]);
-        }
-
-        return $merged;
+        return array_replace(array_diff_key($merged, array_diff_key($members, $kept)), $changed);
     }
 
     /** @throws RequestRejectedException 4501 when the Content-Type is none of the formats, in UTF-8 */

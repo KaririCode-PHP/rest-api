@@ -35,7 +35,28 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $patchBody->apply($request, $order);   // [{"op":"add"}]: MalformedPatchException REST_4507, 400
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\PatchBody;
+ * use KaririCode\RestApi\Exception\MalformedPatchException;
+ *
+ * $request = new ServerRequest(
+ *     'PATCH',
+ *     '/orders/7',
+ *     ['Content-Type' => 'application/json-patch+json'],
+ *     (new HttpFactory())->createStream('[{"op":"add"}]'),
+ * );
+ *
+ * try {
+ *     (new PatchBody())->apply($request, ['status' => 'open']);
+ * } catch (MalformedPatchException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->operation === 0 && $refused->status->code() === 400);
+ * ```
  *
  * References: RFC 6902 §3, §4, §5; RFC 6901 §3; RFC 5789 §2.2; ADR-010;
  * KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006.

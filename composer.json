@@ -34,8 +34,8 @@
         "php": "^8.4",
         "ext-json": "*",
         "kariricode/contract": "^2.16",
-        "kariricode/exception": "^2.1.10",
-        "kariricode/hateoas": "^3.1",
+        "kariricode/exception": "^3.0",
+        "kariricode/hateoas": "^3.2",
         "kariricode/http": "^6.0.1"
     },
     "autoload": {
@@ -64,7 +64,7 @@
                 "version": "5.0",
                 "level": 1
             },
-            "spec": "4.8.1",
+            "spec": "4.11.0",
             "error-code-range": "REST 4500–4599",
             "providers": [
                 "KaririCode\\RestApi\\Provider\\RestApiServiceProvider"
@@ -107,7 +107,8 @@
         "security": [
             "Composer\\Config::disableProcessTimeout",
             "@security-basic",
-            "bash tools/quality/security.sh"
+            "bash tools/quality/security.sh",
+            "kcode test --group=fail-closed"
         ],
         "sbom": "kcode sbom sbom.cdx.json",
         "cs-check": "kcode cs:fix --check",

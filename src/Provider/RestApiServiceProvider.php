@@ -35,10 +35,42 @@ use Override;
  *
  * Example:
  *
- *     $container->register(new RestApiServiceProvider(
- *         jsonBody: new JsonBody(maxBytes: 65_536),
- *         preconditions: new Preconditions(requireForUnsafe: true),
- *     ));
+ * ```php
+ * use KaririCode\Contract\DI\BindableContainer;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Provider\RestApiServiceProvider;
+ *
+ * $container = new class implements BindableContainer {
+ *     private array $bound = [];
+ *
+ *     public function get(string $id): mixed
+ *     {
+ *         return $this->bound[$id] ?? null;
+ *     }
+ *
+ *     public function has(string $id): bool
+ *     {
+ *         return isset($this->bound[$id]);
+ *     }
+ *
+ *     public function bind(
+ *         string $abstract,
+ *         callable|string|null $concrete,
+ *         bool $singleton = false,
+ *     ): void {
+ *     }
+ *
+ *     public function instance(string $abstract, mixed $value): void
+ *     {
+ *         $this->bound[$abstract] = $value;
+ *     }
+ * };
+ * $jsonBody = new JsonBody(maxBytes: 65_536);
+ *
+ * (new RestApiServiceProvider(jsonBody: $jsonBody))->register($container);
+ *
+ * assert($container->get(JsonBody::class) === $jsonBody);
+ * ```
  *
  * References: kariricode/contract `DI\ServiceProvider`; Specification
  * §31; ADR-004; ADR-010; ADR-012.

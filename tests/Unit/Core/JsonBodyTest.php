@@ -106,6 +106,7 @@ final class JsonBodyTest extends TestCase
 
     /** @param array<string, string> $headers */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('refusedTypes')]
     public function anotherMediaTypeIs415WithTheAcceptedOnes(array $headers): void
     {
@@ -144,6 +145,7 @@ final class JsonBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('jsonApiRefused')]
     public function jsonApiContentWithAnotherParameterOrAnExtensionIs415(string $contentType): void
     {
@@ -177,6 +179,7 @@ final class JsonBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aContentCodingIs415WithAcceptEncoding(): void
     {
         try {
@@ -197,6 +200,7 @@ final class JsonBodyTest extends TestCase
 
     /** @param array<string, string> $headers */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('tooLarge')]
     public function contentBeyondTheLimitIs413(string $content, array $headers): void
     {
@@ -219,6 +223,7 @@ final class JsonBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function contentOneByteBeyondAChunkIs413(): void
     {
         $this->expectExceptionObject(ContentTooLargeException::aboveLimit(8192));
@@ -232,6 +237,14 @@ final class JsonBodyTest extends TestCase
         $request = self::request('{}', ['Content-Type' => 'application/json', 'Content-Length' => '99999999999999999999']);
 
         self::assertSame([], (new JsonBody(maxBytes: PHP_INT_MAX))->read($request));
+    }
+
+    #[Test]
+    public function aDeclaredLengthThatIsNoNumberDecidesNothing(): void
+    {
+        foreach (['', '+99', '99 bytes', '0x99'] as $length) {
+            self::assertSame([], (new JsonBody(maxBytes: 32))->read(self::request('{}', ['Content-Type' => 'application/json', 'Content-Length' => $length])));
+        }
     }
 
     #[Test]
@@ -256,6 +269,7 @@ final class JsonBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('malformed')]
     public function contentThatIsNotAJsonObjectOrArrayIs400(string $content, MalformedContentException $expected): void
     {

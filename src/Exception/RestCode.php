@@ -29,7 +29,12 @@ use Override;
  *
  * Example:
  *
- *     $error->errorCode === RestCode::NotAcceptable; // REST_4500
+ * ```php
+ * use KaririCode\RestApi\Exception\RestCode;
+ *
+ * assert(RestCode::from(4500) === RestCode::NotAcceptable);
+ * assert(RestCode::prefix() === 'REST');
+ * ```
  *
  * References: ADR-005; ADR-010; ADR-013; kariricode/exception, CODE-BLOCKS.md.
  *

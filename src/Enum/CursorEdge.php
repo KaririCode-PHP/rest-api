@@ -22,7 +22,12 @@ namespace KaririCode\RestApi\Enum;
  *
  * Example:
  *
- *     CursorEdge::After->parameter(); // 'page[after]'
+ * ```php
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ *
+ * assert(CursorEdge::After->parameter() === 'page[after]');
+ * assert(CursorEdge::from('before') === CursorEdge::Before);
+ * ```
  *
  * References: JSON:API "Cursor Pagination" profile; ADR-013.
  *

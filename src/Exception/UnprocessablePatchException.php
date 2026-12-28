@@ -8,15 +8,18 @@ use KaririCode\Exception\ValidationException;
 use KaririCode\Http\Enum\StatusCode;
 
 // ── Exception: UnprocessablePatchException ───────────────────────────
-// A patch whose result is no resource (code 4508).
+// A patch the API cannot process (code 4508).
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The patch document parses and applies, but its result is not a JSON
- * object or array, so it is no representation of the resource: a merge
- * patch that is a scalar or null, or a JSON Patch that replaces or removes
- * the whole document. The API answers 422 (RFC 5789 §2.2, "Unprocessable
- * request"); the rules of the resource itself stay with the handler.
+ * The patch document parses, but the API cannot process it. Its result is
+ * not a JSON object or array, so it is no representation of the resource: a
+ * merge patch that is a scalar or null, or a JSON Patch that replaces or
+ * removes the whole document. Or the operations of a JSON Patch ask for more
+ * than one request may: a location deeper than 512 levels, copies that take
+ * more than the limit of the content, or too many members to build again.
+ * The API answers 422 (RFC 5789 §2.2, "Unprocessable request"); the rules of
+ * the resource itself stay with the handler.
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Validation failure, code REST_4508
@@ -34,7 +37,29 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $patchBody->apply($mergePatch('null'), $order);   // UnprocessablePatchException REST_4508, 422
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\PatchBody;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\Exception\UnprocessablePatchException;
+ *
+ * $request = new ServerRequest(
+ *     'PATCH',
+ *     '/orders/7',
+ *     ['Content-Type' => 'application/merge-patch+json'],
+ *     (new HttpFactory())->createStream('null'),
+ * );
+ *
+ * try {
+ *     (new PatchBody())->apply($request, ['status' => 'open']);
+ * } catch (UnprocessablePatchException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::UnprocessablePatch && $refused->status->code() === 422);
+ * ```
  *
  * References: RFC 5789 §2.2; RFC 7396 §2; RFC 6902 §4; RFC 9110
  * §15.5.21; ADR-010; KaririCode Specification 4.8.1 §8.4; ADR-005,
@@ -60,5 +85,10 @@ final class UnprocessablePatchException extends ValidationException implements R
     public static function notAContainer(): self
     {
         return new self('The patched resource is not a JSON object or array.');
+    }
+
+    public static function beyondTheLimits(): self
+    {
+        return new self('The JSON Patch asks for more work than one request may: split it, or send a value instead of copying it.');
     }
 }

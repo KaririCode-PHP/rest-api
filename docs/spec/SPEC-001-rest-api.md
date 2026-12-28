@@ -1,9 +1,9 @@
-# SPEC-001 — kariricode/rest-api 2.3.0
+# SPEC-001 — kariricode/rest-api 2.x
 
 **Status:** Accepted
 **Date:** 2026-12-19 (first written 2026-12-17; 2.1.0 adds §5.1 and the
 rules of ADR-008 to ADR-011; 2.2.0 adds §5.2 and the rules of ADR-012; 2.3.0 adds §7.1 and the rules of ADR-013 to ADR-015)
-**Specification:** KaririCode Specification 4.8.1, ARFA 1.3 level 1
+**Specification:** KaririCode Specification 4.11.0, ARFA 1.3 level 1
 
 The normative behaviour of the package. "MUST" and "MUST NOT" are used as in
 RFC 2119; each rule names the test class that checks it.
@@ -186,6 +186,14 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   a test that does not hold is 409 (4521), and no operation applies. A
   test compares numbers by value, objects without regard to member order,
   arrays in order (PatchBodyTest).
+- The work of a JSON Patch MUST have limits, checked before each operation
+  runs: 512 tokens in a `path` or `from`; 512 levels for a location with
+  the value that the operation puts there; for all copies together, as
+  many bytes, as JSON, as `maxBytes`, and at least 1 MiB; and for the bytes
+  copied or moved and the members of the containers built again, 100 times
+  that number. A patch beyond one of them is 422 (4508), and no operation
+  applies. A merge patch MUST take time linear in its members
+  (PatchBodyTest).
 - A result that is not a JSON object or array MUST be 422 (4508). The
   formats and limits MUST be a list of `PatchFormat`, at least one, each
   once, and limits as `JsonBody`'s (4570) (PatchBodyTest).
@@ -321,8 +329,16 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 - **PHP arrays for JSON.** A patched resource is held as associative
   arrays: an object whose member names are 0 to n-1 in order reads as an
   array, and the empty array as an object (ADR-010).
+- **Any precondition is one.** `requireForUnsafe` asks for a precondition, not
+  for If-Match: If-Match `*`, an If-None-Match whose tags do not match, or an
+  If-Unmodified-Since when the handler gives no date, lets the change proceed
+  (ADR-003).
+- **Bytes, not memory.** `maxBytes` limits the bytes of the content; the
+  decoded value can need up to about 90 times as much memory in `JsonBody`
+  and `JsonApiBody`, and 180 times in `PatchBody`.
 - **No compressed content.** A request with a content coding is refused.
-- **No weak ETags written.** `Responder` writes strong tags only.
+- **No weak ETags written, and no tag of the handler.** `Responder` writes
+  strong tags only, each the hash of the content it renders.
 - **Offset pages.** `RequestPageLinks` writes the page links of
   kariricode/hateoas, by number and size.
 - **No range of cursors.** `page[after]` and `page[before]` together are
@@ -331,11 +347,11 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 
 ## 10. Conformance
 
-SpecConformanceTest checks src/ against Specification 4.6.0: one type per
+SpecConformanceTest checks src/ against Specification 4.11.0: one type per
 file in its namespace, tiers, `final readonly`, no static state, typed
 constants, backed enums only with an outside contract (E-003), patterns
 anchored with `\z`, exceptions built by named constructors on a family
 base, imports where they belong, the five comment criteria, ADR and SPEC
 references, and the pinned supply chain; NamedArgumentsTest checks §30 and
 ProjectStructureTest §31. The quality record of a revision is
-[QD-V460-COMPLIANCE](../quality/QD-V460-COMPLIANCE.md).
+[QD-V4110-COMPLIANCE](../quality/QD-V4110-COMPLIANCE.md).

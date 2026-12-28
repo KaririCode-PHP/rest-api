@@ -12,9 +12,11 @@ use KaririCode\Http\Enum\StatusCode;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The request changes a resource without If-Match, which the API requires
- * so that no change overwrites one the client did not read; the API
- * answers 428 (RFC 6585 §3).
+ * The API requires a condition on every change, and the PUT, PATCH or DELETE
+ * carries no If-Match, no If-None-Match and no If-Unmodified-Since that reads
+ * as a date. The API answers 428 (RFC 6585 §3). Only If-Match with the tag the
+ * client read keeps it from overwriting a newer version, so the message asks
+ * for that one.
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Protocol failure, code REST_4504
@@ -32,9 +34,26 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $preconditions->assert($putWithoutIfMatch, $tag);   // PreconditionRequiredException REST_4504, 428
+ * ```php
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Preconditions;
+ * use KaririCode\RestApi\Exception\PreconditionRequiredException;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\ValueObject\EntityTag;
  *
- * References: RFC 6585 §3; RFC 9110 §13.1.1; ADR-003; KaririCode
+ * $request = new ServerRequest('DELETE', '/orders/7');
+ *
+ * try {
+ *     (new Preconditions(requireForUnsafe: true))->assert($request, new EntityTag('v5'));
+ * } catch (PreconditionRequiredException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::PreconditionRequired && $refused->status->code() === 428);
+ * ```
+ *
+ * References: RFC 6585 §3; RFC 9110 §13.1.1, §13.1.2, §13.1.4; ADR-003; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md

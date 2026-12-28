@@ -40,8 +40,22 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * Example:
  *
- *     $order = (new JsonApiBody())->resource($request);
- *     $order->state['total'];   // an attribute; $order->embedded['customer'] a relationship
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonApiBody;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'application/vnd.api+json'],
+ *     (new HttpFactory())->createStream('{"data":{"type":"orders","attributes":{"total":120.5}}}'),
+ * );
+ *
+ * $order = (new JsonApiBody())->resource($request);
+ *
+ * assert($order->type === 'orders' && $order->state['total'] === 120.5);
+ * ```
  *
  * References: JSON:API 1.1, "Content Negotiation", "Document Structure",
  * "Creating Resources", "Updating Resources"; RFC 9110 §15.5.16; ADR-009;
