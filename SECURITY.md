@@ -75,8 +75,8 @@ Out of scope, by design:
 
 ## ASVS 5.0 requirement map
 
-The target is level 1; ASVS verifies applications, so each row names what
-the package does and what stays with the application. The requirement text
+The package declares level 1. ASVS verifies applications, so each row names
+what the package does and what stays with the application. The requirement text
 is summarized here; the authoritative wording is in
 [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
 
@@ -100,7 +100,8 @@ Level 2 rows document partial support only. The package declares level 1.
   (the PSR-7, PSR-15 and PSR-17 interfaces); and `ext-json`.
 - `composer.lock` is committed. `composer security` validates the manifest,
   audits the runtime lock and the toolchain lock (`.kcode/composer.lock`)
-  for advisories, runs the fail-closed tests and requires all six
+  for advisories, runs the fail-closed tests (hostile input that must end in
+  a refusal; alone: `kcode test --group=fail-closed`) and requires all six
   [Devkit providers](CONTRIBUTING.md#security-and-assurance). A missing
   report blocks the gate. The CI workflow defines the review boundary for
   tool pins and policy. Release owners must verify those independently.

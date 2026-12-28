@@ -21,6 +21,7 @@ use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -107,6 +108,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('scalarMerges')]
     public function aMergePatchThatLeavesNoObjectOrArrayIs422(string $patch): void
     {
@@ -196,6 +198,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('conflicts')]
     public function aJsonPatchTheResourceDoesNotAllowIs409(string $target, string $patch, PatchConflictException $expected): void
     {
@@ -238,6 +241,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('malformed')]
     public function aJsonPatchOutOfItsGrammarIs400(string $patch, MalformedPatchException $expected): void
     {
@@ -258,6 +262,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aJsonPatchThatRemovesTheWholeDocumentIs422(): void
     {
         $this->expectExceptionObject(UnprocessablePatchException::notAContainer());
@@ -266,6 +271,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aJsonPatchThatReplacesTheDocumentWithAScalarIs422(): void
     {
         $this->expectExceptionObject(UnprocessablePatchException::notAContainer());
@@ -286,6 +292,7 @@ final class PatchBodyTest extends TestCase
 
     /** @param array<string, string> $headers */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('notAPatch')]
     public function anotherMediaTypeIs415WithAcceptPatch(array $headers): void
     {
@@ -300,6 +307,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aFormatTheApiDoesNotTakeIs415(): void
     {
         $this->expectExceptionObject(UnsupportedMediaTypeException::notAPatch(['application/merge-patch+json']));
@@ -314,6 +322,7 @@ final class PatchBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function theContentIsReadWithinTheLimits(): void
     {
         $encoded = self::merge('{"a":1}')->withHeader('Content-Encoding', 'gzip');

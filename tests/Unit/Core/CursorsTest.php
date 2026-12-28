@@ -11,6 +11,7 @@ use KaririCode\RestApi\Exception\InvalidCursorException;
 use KaririCode\RestApi\Exception\RestConfigurationException;
 use KaririCode\RestApi\ValueObject\Cursor;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -70,6 +71,7 @@ final class CursorsTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aCursorOfAnotherScopeIsRefusedAndDoesNotShowItsScope(): void
     {
         $cursor = self::cursors()->issue([3], self::SCOPE, self::now());
@@ -86,6 +88,7 @@ final class CursorsTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aCursorTheApiDidNotIssueIsRefused(): void
     {
         $now = self::now();
@@ -108,6 +111,7 @@ final class CursorsTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aSealedPayloadOfAnotherShapeIsRefused(): void
     {
         $later = self::now()->getTimestamp() + 60;

@@ -20,6 +20,7 @@ use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
 use KaririCode\RestApi\ValueObject\MediaType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -93,6 +94,7 @@ final class JsonApiBodyTest extends TestCase
 
     /** @param array<string, string> $headers */
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('otherTypes')]
     public function anotherMediaTypeIs415NamingJsonApi(array $headers): void
     {
@@ -115,6 +117,7 @@ final class JsonApiBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('otherParameters')]
     public function parametersButExtAndProfileOrAnExtensionAre415(string $type): void
     {
@@ -124,6 +127,7 @@ final class JsonApiBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aContentCodingIsRefused(): void
     {
         $this->expectExceptionObject(UnsupportedContentCodingException::encoded());
@@ -132,6 +136,7 @@ final class JsonApiBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function contentBeyondTheLimitIs413(): void
     {
         $this->expectExceptionObject(ContentTooLargeException::aboveLimit(16));
@@ -148,6 +153,7 @@ final class JsonApiBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     #[DataProvider('notJson')]
     public function contentThatIsNoJsonObjectWithinTheDepthIs400(string $content, MalformedContentException $expected): void
     {
@@ -157,6 +163,7 @@ final class JsonApiBodyTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aDocumentOutOfTheRulesOfJsonApiIsRefusedByTheReader(): void
     {
         try {
