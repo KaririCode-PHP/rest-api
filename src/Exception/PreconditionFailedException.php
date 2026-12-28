@@ -12,10 +12,10 @@ use KaririCode\Http\Enum\StatusCode;
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * A precondition of the request, If-Match or If-None-Match, does not hold
- * for the current resource: someone changed it since the client read it,
- * or it exists where the client wanted to create it. The API answers 412
- * (RFC 9110 §15.5.13).
+ * A precondition of the request, If-Match, If-Unmodified-Since or
+ * If-None-Match, does not hold for the current resource: someone changed it
+ * since the client read it, or it exists where the client wanted to create
+ * it. The API answers 412 (RFC 9110 §15.5.13).
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Conflict failure, code REST_4520
@@ -50,7 +50,7 @@ use KaririCode\Http\Enum\StatusCode;
  * assert($refused->errorCode === RestCode::PreconditionFailed && $refused->status->code() === 412);
  * ```
  *
- * References: RFC 9110 §13.1.1, §13.2.2, §15.5.13; ADR-003; KaririCode
+ * References: RFC 9110 §13.1.1, §13.1.2, §13.1.4, §13.2.2, §15.5.13; ADR-003; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.
  *
  * @see https://github.com/KaririCode-PHP/exception/blob/main/CODE-BLOCKS.md
