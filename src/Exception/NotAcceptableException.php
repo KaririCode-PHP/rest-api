@@ -32,7 +32,24 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $responder->respond($request, $order);   // Accept: text/csv: NotAcceptableException REST_4500, 406
+ * ```php
+ * use KaririCode\Hateoas\Core\Resource\Resource;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Responder;
+ * use KaririCode\RestApi\Exception\NotAcceptableException;
+ * use KaririCode\RestApi\Exception\RestCode;
+ *
+ * $request = new ServerRequest('GET', '/orders/7', ['Accept' => 'text/csv']);
+ *
+ * try {
+ *     (new Responder())->ok($request, new Resource(['total' => 90]));
+ * } catch (NotAcceptableException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::NotAcceptable && $refused->status->code() === 406);
+ * ```
  *
  * References: RFC 9110 §12.5.1, §15.5.7; ADR-002; KaririCode Specification
  * 4.8.1 §8.4; ADR-005, ADR-006.

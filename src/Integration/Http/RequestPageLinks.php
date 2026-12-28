@@ -27,8 +27,18 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * Example:
  *
- *     $links = (new RequestPageLinks())->links($request, new Page(number: 2, size: 20, total: 45));
- *     $collection = new ResourceCollection('orders', $items, $links, ['total' => 45]);
+ * ```php
+ * use KaririCode\Hateoas\Core\Pagination\Page;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Integration\Http\RequestPageLinks;
+ *
+ * $request = (new ServerRequest('GET', '/orders'))->withQueryParams(['sort' => '-total']);
+ *
+ * $links = (new RequestPageLinks())->links($request, new Page(number: 2, size: 20, total: 45));
+ *
+ * assert(array_column($links, 'rel') === ['self', 'first', 'prev', 'next', 'last']);
+ * assert($links[3]->href === '/orders?sort=-total&page%5Bnumber%5D=3&page%5Bsize%5D=20');
+ * ```
  *
  * References: kariricode/hateoas SPEC-001 §4; JSON:API 1.1 "Pagination";
  * ADR-004.

@@ -31,7 +31,28 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $jsonBody->read($requestOf2MiB);   // the 1 MiB default: ContentTooLargeException REST_4502, 413
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\ContentTooLargeException;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'application/json'],
+ *     (new HttpFactory())->createStream('{"note":"leave it at the door"}'),
+ * );
+ *
+ * try {
+ *     (new JsonBody(maxBytes: 16))->read($request);
+ * } catch (ContentTooLargeException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->limit === 16 && $refused->status->code() === 413);
+ * ```
  *
  * References: RFC 9110 §15.5.14; OWASP ASVS 5.0 V15.2.2; ADR-003;
  * KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006.

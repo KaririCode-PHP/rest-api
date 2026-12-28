@@ -38,9 +38,30 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * Example:
  *
- *     $app = (new MiddlewareDispatcher($router))
- *         ->pipe(new ProblemDetailsMiddleware())
- *         ->pipe(new RestProblemMiddleware());
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Integration\Http\RestProblemMiddleware;
+ * use Psr\Http\Message\ResponseInterface;
+ * use Psr\Http\Message\ServerRequestInterface;
+ * use Psr\Http\Server\RequestHandlerInterface;
+ *
+ * $handler = new class implements RequestHandlerInterface {
+ *     public function handle(ServerRequestInterface $request): ResponseInterface
+ *     {
+ *         (new JsonBody())->read($request);
+ *
+ *         return (new HttpFactory())->createResponse(201);
+ *     }
+ * };
+ * $request = new ServerRequest('POST', '/orders', ['Content-Type' => 'text/plain']);
+ *
+ * $response = (new RestProblemMiddleware())->process($request, $handler);
+ *
+ * assert($response->getStatusCode() === 415);
+ * assert($response->getHeaderLine('Content-Type') === 'application/problem+json');
+ * ```
  *
  * References: RFC 9457 §3; RFC 9110 §15.5; kariricode/http ADR-008;
  * ADR-005.

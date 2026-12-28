@@ -38,8 +38,20 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * Example:
  *
- *     $preconditions = new Preconditions(requireForUnsafe: true);
- *     $preconditions->assert($request, new EntityTag((string) $order->version)); // 412 or 428 when it must not proceed
+ * ```php
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Preconditions;
+ * use KaririCode\RestApi\Enum\Outcome;
+ * use KaririCode\RestApi\ValueObject\EntityTag;
+ *
+ * $request = new ServerRequest('PUT', '/orders/7', ['If-Match' => '"v4"']);
+ * $preconditions = new Preconditions(requireForUnsafe: true);
+ *
+ * // the client read version 4, the order is now at version 5
+ * $outcome = $preconditions->evaluate($request, new EntityTag('v5'));
+ *
+ * assert($outcome === Outcome::PreconditionFailed);
+ * ```
  *
  * References: RFC 9110 §9.1, §13.1, §13.2.2; RFC 6585 §3; ADR-003.
  *

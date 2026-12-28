@@ -29,8 +29,20 @@ use KaririCode\RestApi\ValueObject\MediaType;
  *
  * Example:
  *
- *     $negotiator = new Negotiator([new MediaType('application', 'hal+json'), new MediaType('application', 'json')]);
- *     $negotiator->negotiate('application/json;q=0.9, text/html')?->essence; // "application/json"
+ * ```php
+ * use KaririCode\RestApi\Core\Negotiator;
+ * use KaririCode\RestApi\ValueObject\MediaType;
+ *
+ * $negotiator = new Negotiator([
+ *     new MediaType('application', 'hal+json'),
+ *     new MediaType('application', 'json'),
+ * ]);
+ *
+ * $chosen = $negotiator->negotiate('application/json;q=0.9, text/html');
+ *
+ * assert($chosen?->essence === 'application/json');
+ * assert($negotiator->negotiate('text/csv') === null);
+ * ```
  *
  * References: RFC 9110 §12.1, §12.4.2, §12.5.1; ADR-002.
  *

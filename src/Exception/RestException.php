@@ -27,9 +27,29 @@ use Throwable;
  *
  * Example:
  *
- *     } catch (RestException $error) {
- *         $error->status; // StatusCode::UnsupportedMediaType
- *     }
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\Exception\RestException;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'text/plain'],
+ *     (new HttpFactory())->createStream('total=90'),
+ * );
+ *
+ * try {
+ *     (new JsonBody())->read($request);
+ * } catch (RestException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::UnsupportedMediaType && $refused->status->code() === 415);
+ * ```
  *
  * References: ADR-005; RFC 9110 §15.5.
  *

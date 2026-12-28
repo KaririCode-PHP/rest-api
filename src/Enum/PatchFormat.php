@@ -23,7 +23,14 @@ namespace KaririCode\RestApi\Enum;
  *
  * Example:
  *
- *     new PatchBody([PatchFormat::Merge]);   // Accept-Patch: application/merge-patch+json
+ * ```php
+ * use KaririCode\RestApi\Core\PatchBody;
+ * use KaririCode\RestApi\Enum\PatchFormat;
+ *
+ * $patch = new PatchBody([PatchFormat::Merge]);
+ *
+ * assert($patch->mediaTypes === ['application/merge-patch+json']);   // for Accept-Patch
+ * ```
  *
  * References: RFC 7396 §4; RFC 6902 §6; RFC 5789 §3.1; ADR-010.
  *

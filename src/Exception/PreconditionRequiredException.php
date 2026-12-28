@@ -32,7 +32,24 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $preconditions->assert($putWithoutIfMatch, $tag);   // PreconditionRequiredException REST_4504, 428
+ * ```php
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Preconditions;
+ * use KaririCode\RestApi\Exception\PreconditionRequiredException;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\ValueObject\EntityTag;
+ *
+ * $request = new ServerRequest('DELETE', '/orders/7');
+ *
+ * try {
+ *     (new Preconditions(requireForUnsafe: true))->assert($request, new EntityTag('v5'));
+ * } catch (PreconditionRequiredException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::PreconditionRequired && $refused->status->code() === 428);
+ * ```
  *
  * References: RFC 6585 §3; RFC 9110 §13.1.1; ADR-003; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.

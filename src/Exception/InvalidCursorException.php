@@ -34,7 +34,24 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $cursors->read('forged', CursorEdge::After, $scope, $now);   // InvalidCursorException REST_4509, 400
+ * ```php
+ * use KaririCode\RestApi\Core\Cursors;
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ * use KaririCode\RestApi\Exception\InvalidCursorException;
+ *
+ * $key = str_repeat('k', 32);   // 32 random bytes or more in a real application
+ * $now = new DateTimeImmutable('2027-01-10 12:00:00 UTC');
+ * $cursors = new Cursors($key);
+ *
+ * try {
+ *     $cursors->read('forged', CursorEdge::After, 'orders', $now);
+ * } catch (InvalidCursorException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->parameter === 'page[after]' && $refused->status->code() === 400);
+ * ```
  *
  * References: JSON:API "Cursor Pagination" profile; ADR-013; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.

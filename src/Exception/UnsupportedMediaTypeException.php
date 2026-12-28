@@ -36,7 +36,28 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $jsonBody->read($request);   // Content-Type: text/plain: UnsupportedMediaTypeException REST_4501, 415
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\UnsupportedMediaTypeException;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'text/plain'],
+ *     (new HttpFactory())->createStream('total=90'),
+ * );
+ *
+ * try {
+ *     (new JsonBody())->read($request);
+ * } catch (UnsupportedMediaTypeException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->accepted === ['application/json'] && $refused->status->code() === 415);
+ * ```
  *
  * References: RFC 9110 §15.5.16; RFC 5789 §2.2, §3.1; JSON:API 1.1,
  * "Content Negotiation"; ADR-003; KaririCode Specification 4.8.1 §8.4;

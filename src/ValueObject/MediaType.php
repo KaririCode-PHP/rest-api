@@ -26,8 +26,15 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Example:
  *
- *     MediaType::parse('Application/JSON; charset=UTF-8')?->essence; // "application/json"
- *     new MediaType('application', 'hal+json');
+ * ```php
+ * use KaririCode\RestApi\ValueObject\MediaType;
+ *
+ * $type = MediaType::parse('Application/JSON; charset=UTF-8');
+ *
+ * assert($type?->essence === 'application/json');
+ * assert($type->parameters === ['charset' => 'UTF-8']);
+ * assert(MediaType::parse('text/*') === null);   // a range, not a media type
+ * ```
  *
  * References: RFC 9110 §8.3.1, §5.6.2, §5.6.4, §5.6.6; ADR-002.
  *

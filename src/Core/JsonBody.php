@@ -36,7 +36,22 @@ use Psr\Http\Message\ServerRequestInterface;
  *
  * Example:
  *
- *     $order = (new JsonBody(maxBytes: 65_536))->read($request); // ['customer' => 3, 'lines' => [...]]
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'application/json'],
+ *     (new HttpFactory())->createStream('{"customer":3,"total":120.5}'),
+ * );
+ *
+ * $order = (new JsonBody(maxBytes: 65_536))->read($request);
+ *
+ * assert($order === ['customer' => 3, 'total' => 120.5]);
+ * ```
  *
  * References: RFC 8259 §8.1, §9; RFC 6839 §3.1; RFC 9110 §8.3, §8.4,
  * §15.5.14, §15.5.16; JSON:API 1.1, "Content Negotiation"; ADR-003;

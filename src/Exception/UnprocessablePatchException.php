@@ -34,7 +34,29 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $patchBody->apply($mergePatch('null'), $order);   // UnprocessablePatchException REST_4508, 422
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\PatchBody;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\Exception\UnprocessablePatchException;
+ *
+ * $request = new ServerRequest(
+ *     'PATCH',
+ *     '/orders/7',
+ *     ['Content-Type' => 'application/merge-patch+json'],
+ *     (new HttpFactory())->createStream('null'),
+ * );
+ *
+ * try {
+ *     (new PatchBody())->apply($request, ['status' => 'open']);
+ * } catch (UnprocessablePatchException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::UnprocessablePatch && $refused->status->code() === 422);
+ * ```
  *
  * References: RFC 5789 §2.2; RFC 7396 §2; RFC 6902 §4; RFC 9110
  * §15.5.21; ADR-010; KaririCode Specification 4.8.1 §8.4; ADR-005,

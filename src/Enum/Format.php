@@ -26,8 +26,12 @@ use KaririCode\RestApi\ValueObject\MediaType;
  *
  * Example:
  *
- *     Format::JsonApi->value;              // "application/vnd.api+json"
- *     Format::Hal->mediaType()->essence;   // "application/hal+json"
+ * ```php
+ * use KaririCode\RestApi\Enum\Format;
+ *
+ * assert(Format::JsonApi->value === 'application/vnd.api+json');
+ * assert(Format::Hal->mediaType()->essence === 'application/hal+json');
+ * ```
  *
  * References: draft-kelly-json-hal-11; the HAL-FORMS working draft; JSON:API
  * 1.1; RFC 8259 §11; ADR-004, ADR-012.

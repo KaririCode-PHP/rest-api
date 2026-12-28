@@ -33,7 +33,28 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $patchBody->apply($request, $order);   // [{"op":"remove","path":"/missing"}]: PatchConflictException REST_4521, 409
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\PatchBody;
+ * use KaririCode\RestApi\Exception\PatchConflictException;
+ *
+ * $request = new ServerRequest(
+ *     'PATCH',
+ *     '/orders/7',
+ *     ['Content-Type' => 'application/json-patch+json'],
+ *     (new HttpFactory())->createStream('[{"op":"remove","path":"/coupon"}]'),
+ * );
+ *
+ * try {
+ *     (new PatchBody())->apply($request, ['status' => 'open']);
+ * } catch (PatchConflictException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->operation === 0 && $refused->status->code() === 409);
+ * ```
  *
  * References: RFC 6902 §4, §5; RFC 6901 §4; RFC 5789 §2.2; RFC 9110
  * §15.5.10; ADR-010; KaririCode Specification 4.8.1 §8.4; ADR-005,

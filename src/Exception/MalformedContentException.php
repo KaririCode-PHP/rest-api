@@ -33,7 +33,29 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $jsonBody->read($requestWithBody('{"a":'));   // MalformedContentException REST_4503, 400
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\MalformedContentException;
+ * use KaririCode\RestApi\Exception\RestCode;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'application/json'],
+ *     (new HttpFactory())->createStream('{"total":'),
+ * );
+ *
+ * try {
+ *     (new JsonBody())->read($request);
+ * } catch (MalformedContentException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::MalformedContent && $refused->status->code() === 400);
+ * ```
  *
  * References: RFC 8259; RFC 9110 §15.5.1; ADR-003; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.

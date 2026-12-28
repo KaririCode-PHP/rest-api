@@ -48,9 +48,22 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * Example:
  *
- *     $catalog = new ApiCatalog('https://api.example.com/.well-known/api-catalog', [
- *         'https://api.example.com/v1' => [new Link('service-desc', 'https://api.example.com/v1/openapi.json', type: 'application/vnd.oai.openapi+json')],
- *     ]);
+ * ```php
+ * use KaririCode\Hateoas\Core\Link\Link;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Integration\Http\ApiCatalog;
+ *
+ * $catalog = new ApiCatalog('https://api.example.com/.well-known/api-catalog', [
+ *     'https://api.example.com/v1' => [
+ *         new Link('service-desc', 'https://api.example.com/v1/openapi.json'),
+ *     ],
+ * ]);
+ *
+ * $response = $catalog->handle(new ServerRequest('GET', ApiCatalog::PATH));
+ *
+ * assert($response->getHeaderLine('Content-Type') === ApiCatalog::MEDIA_TYPE);
+ * assert(str_contains((string) $response->getBody(), 'service-desc'));
+ * ```
  *
  * References: RFC 9727 §2, §3, §4; RFC 9264 §4.2; RFC 8631 §4; RFC 6573
  * §2.1; RFC 8288 §3; RFC 9110 §9.3.2; ADR-011.

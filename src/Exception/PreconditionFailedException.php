@@ -31,7 +31,24 @@ use KaririCode\Http\Enum\StatusCode;
  *
  * Example:
  *
- *     $preconditions->assert($putWithStaleTag, $tag);   // PreconditionFailedException REST_4520, 412
+ * ```php
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Preconditions;
+ * use KaririCode\RestApi\Exception\PreconditionFailedException;
+ * use KaririCode\RestApi\Exception\RestCode;
+ * use KaririCode\RestApi\ValueObject\EntityTag;
+ *
+ * $request = new ServerRequest('PUT', '/orders/7', ['If-Match' => '"v4"']);
+ *
+ * try {
+ *     (new Preconditions())->assert($request, new EntityTag('v5'));
+ * } catch (PreconditionFailedException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->errorCode === RestCode::PreconditionFailed && $refused->status->code() === 412);
+ * ```
  *
  * References: RFC 9110 §13.1.1, §13.2.2, §15.5.13; ADR-003; KaririCode
  * Specification 4.8.1 §8.4; ADR-005, ADR-006.

@@ -38,8 +38,30 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * Example:
  *
- *     $route->middleware(new DeprecationMiddleware(new DateTimeImmutable('2027-01-01'), sunsetAt: new DateTimeImmutable('2027-07-01'), policy: 'https://developer.example.com/deprecation'));
- *     // Deprecation: @1798761600, Sunset: Thu, 01 Jul 2027 00:00:00 GMT, Link: <https://developer.example.com/deprecation>; rel="deprecation"
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Integration\Http\DeprecationMiddleware;
+ * use Psr\Http\Message\ResponseInterface;
+ * use Psr\Http\Message\ServerRequestInterface;
+ * use Psr\Http\Server\RequestHandlerInterface;
+ *
+ * $handler = new class implements RequestHandlerInterface {
+ *     public function handle(ServerRequestInterface $request): ResponseInterface
+ *     {
+ *         return (new HttpFactory())->createResponse(200);
+ *     }
+ * };
+ * $deprecation = new DeprecationMiddleware(
+ *     new DateTimeImmutable('2027-01-01 UTC'),
+ *     sunsetAt: new DateTimeImmutable('2027-07-01 UTC'),
+ * );
+ *
+ * $response = $deprecation->process(new ServerRequest('GET', '/v1/orders'), $handler);
+ *
+ * assert($response->getHeaderLine('Deprecation') === '@1798761600');
+ * assert($response->getHeaderLine('Sunset') === 'Thu, 01 Jul 2027 00:00:00 GMT');
+ * ```
  *
  * References: RFC 9745 §2, §3, §4; RFC 8594 §3, §6; RFC 9651 §3.3.7;
  * RFC 8288 §3; ADR-011.

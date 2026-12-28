@@ -34,7 +34,29 @@ namespace KaririCode\RestApi\Exception;
  *
  * Example:
  *
- *     try { $data = $jsonBody->read($request); } catch (RequestRejectedException $e) { return $problems->of($e); }
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\JsonBody;
+ * use KaririCode\RestApi\Exception\RequestRejectedException;
+ *
+ * $request = new ServerRequest(
+ *     'POST',
+ *     '/orders',
+ *     ['Content-Type' => 'text/plain'],
+ *     (new HttpFactory())->createStream('total=90'),
+ * );
+ *
+ * try {
+ *     (new JsonBody())->read($request);
+ * } catch (RequestRejectedException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * // answer with the status and the header fields the failure carries
+ * assert($refused->status->code() === 415 && isset($refused->headers['Accept']));
+ * ```
  *
  * References: KaririCode Specification 4.8.1 §8.4; ADR-005, ADR-006.
  *

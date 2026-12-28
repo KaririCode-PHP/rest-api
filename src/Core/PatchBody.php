@@ -43,8 +43,22 @@ use stdClass;
  *
  * Example:
  *
- *     $patch = new PatchBody();
- *     $order = $patch->apply($request, $repository->find($id));   // Content-Type: application/merge-patch+json, {"status":"paid"}
+ * ```php
+ * use KaririCode\Http\Core\Factory\HttpFactory;
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\PatchBody;
+ *
+ * $request = new ServerRequest(
+ *     'PATCH',
+ *     '/orders/7',
+ *     ['Content-Type' => 'application/merge-patch+json'],
+ *     (new HttpFactory())->createStream('{"status":"paid","note":null}'),
+ * );
+ *
+ * $order = (new PatchBody())->apply($request, ['status' => 'open', 'note' => 'gift', 'total' => 90]);
+ *
+ * assert($order === ['status' => 'paid', 'total' => 90]);
+ * ```
  *
  * References: RFC 5789 §2, §2.2, §3.1; RFC 7396 §2, §3; RFC 6902; RFC
  * 6901; RFC 9110 §15.5.16; ADR-010.

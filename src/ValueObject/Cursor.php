@@ -24,7 +24,15 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Example:
  *
- *     new Cursor(CursorEdge::After, [3, 812]);
+ * ```php
+ * use KaririCode\RestApi\Enum\CursorEdge;
+ * use KaririCode\RestApi\ValueObject\Cursor;
+ *
+ * $cursor = new Cursor(CursorEdge::After, [3, 812]);   // the sort keys of the last row shown
+ *
+ * assert($cursor->keys === [3, 812]);
+ * assert(!Cursor::holds(['812']));
+ * ```
  *
  * References: JSON:API "Cursor Pagination" profile; ADR-013.
  *

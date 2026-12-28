@@ -23,7 +23,18 @@ namespace KaririCode\RestApi\Enum;
  *
  * Example:
  *
- *     $preconditions->evaluate($request, $current) === Outcome::NotModified;
+ * ```php
+ * use KaririCode\Http\Core\Message\ServerRequest;
+ * use KaririCode\RestApi\Core\Preconditions;
+ * use KaririCode\RestApi\Enum\Outcome;
+ * use KaririCode\RestApi\ValueObject\EntityTag;
+ *
+ * $request = new ServerRequest('GET', '/orders/7', ['If-None-Match' => '"v5"']);
+ *
+ * $outcome = (new Preconditions())->evaluate($request, new EntityTag('v5'));
+ *
+ * assert($outcome === Outcome::NotModified);   // answer 304
+ * ```
  *
  * References: RFC 9110 §13.2.2; RFC 6585 §3; ADR-003.
  *

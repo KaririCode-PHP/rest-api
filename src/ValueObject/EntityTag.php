@@ -27,8 +27,16 @@ use KaririCode\RestApi\Exception\RestConfigurationException;
  *
  * Example:
  *
- *     EntityTag::ofContent($body)->field;     // "\"lQ9x…\""
- *     (new EntityTag('v7', weak: true))->field; // W/"v7"
+ * ```php
+ * use KaririCode\RestApi\ValueObject\EntityTag;
+ *
+ * $weak = new EntityTag('v7', weak: true);
+ * $strong = new EntityTag('v7');
+ *
+ * assert($weak->field === 'W/"v7"');
+ * assert($weak->matches($strong, weakly: true) && !$weak->matches($strong, weakly: false));
+ * assert(EntityTag::ofContent('a')->field !== EntityTag::ofContent('b')->field);
+ * ```
  *
  * References: RFC 9110 §8.8.3, §8.8.3.2; ADR-003.
  *
