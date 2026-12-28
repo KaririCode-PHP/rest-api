@@ -35,7 +35,7 @@ digest covers `git ls-tree -r -z HEAD` including the workflows and tests.
 Run `kcode assure --profile=standard` before pushing, in addition to the
 security gate and `composer perf-cachegrind` on the baseline PHP build.
 
-## Code rules (KaririCode Specification 4.8.1)
+## Code rules (KaririCode Specification 4.11.0)
 
 - **Files.** `declare(strict_types=1)`, one type per file, PSR-4, PER Coding Style.
 - **Type docblocks.** Each states the domain role, its preconditions, thread-safety and side effects, a usage example and references (§17), and one tier of §32.3. The conformance suite checks the markers.

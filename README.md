@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 REST API conventions for PHP: negotiation, HAL and JSON:API, conditional requests, PATCH and problem details.
 
@@ -147,9 +147,9 @@ description of the API.
 ## Requirements
 
 PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17),
-`kariricode/hateoas` ^3.1 (the representations, their forms and the
+`kariricode/hateoas` ^3.2 (the representations, their forms and the
 JSON:API reader), `kariricode/exception`
-^2.1.10 (the family bases and the REST block of codes, which 2.1.10
+^3.0 (the family bases and the REST block of codes, which 2.1.10
 registers) and `kariricode/contract` ^2.16 (the service provider)
 ([ADR-004](docs/adr/ADR-004-dependencies-and-the-formats.md)).
 
@@ -766,7 +766,7 @@ preconditions and entity tags,
 | `tests` | 26 | Unit, Conformance |
 
 Details: [docs/README.md](docs/README.md). Quality gates and measured
-results: [QD-V480](docs/quality/QD-V480-COMPLIANCE.md). Working on the
+results: [QD-V4110](docs/quality/QD-V4110-COMPLIANCE.md). Working on the
 package: [CONTRIBUTING.md](CONTRIBUTING.md). Security policy:
 [SECURITY.md](SECURITY.md).
 
@@ -780,7 +780,7 @@ request ─▶ RestProblemMiddleware ─▶ handler ─┬─ JsonBody ─▶ ar
                                              └─ Responder(Resource) ─▶ 200 / 201 / 202 / 204 / 304 / 406
                                                   ├─ Negotiator(Accept) ─▶ Format
                                                   └─ kariricode/hateoas ─▶ HAL, HAL-FORMS, JSON:API, JSON
-kariricode/exception ^2.1.10   family bases · Failure · REST 4500–4599
+kariricode/exception ^3.0   family bases · Failure · REST 4500–4599
 ```
 
 kariricode/http carries the messages and answers other failures with its
@@ -835,11 +835,11 @@ try {
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | REST 4500–4599 |
@@ -859,7 +859,7 @@ ASVS 5.0 requirements the package touches, with the tests behind them:
 The 40 `@api` types are covered: within 2.x, a release does not remove or
 rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
-(KaririCode Specification 4.8 §32.3). The promise also covers the codes of
+(KaririCode Specification 4.11.0 §32.3). The promise also covers the codes of
 `RestCode`, the statuses and header fields of each exception, and the
 choices of the negotiation. Message texts are not part of it;
 `Core\AcceptHeader`, `Core\HttpDate`, `Core\Content`, `Core\JsonPatch`,
@@ -928,6 +928,7 @@ documentation, its links and their anchors.
 
 - [SPEC-001: kariricode/rest-api 2.x](docs/spec/SPEC-001-rest-api.md)
 - [Architecture decision records](docs/adr) (15)
+- [QD-V4110-COMPLIANCE: kariricode/rest-api 2.4.0](docs/quality/QD-V4110-COMPLIANCE.md)
 - [QD-V480-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V460-COMPLIANCE.md)
 - [KaririCode\RestApi — Documentation](docs/README.md)
