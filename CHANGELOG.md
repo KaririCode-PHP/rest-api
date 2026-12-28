@@ -13,8 +13,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   of 15 and all remaining locked tools and existing quality controls.
 - Verify both CI installers against their pinned signed tag, source commit,
   PHAR digest and attestation.
+- The fail-closed test group also covers the preconditions, the request bodies,
+  the limits of the Accept field and forged cursors.
+
+### Fixed
+
+- Reading a declared Content-Length no longer needs ext-ctype, which
+  `composer.json` never required.
 
 ### Documentation
+
+- The docblocks of the precondition exceptions and the comment in the recipe
+  name every condition and status the code answers.
 
 - The README opens with what the library is for, its use cases and its feature
   families (Specification 4.11.0 §17.2, E-101). *Limits* says what a required
