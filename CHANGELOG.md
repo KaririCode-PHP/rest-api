@@ -14,6 +14,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `JsonApiReader`, which in 3.1 could need far more memory and time than the size
   of the document. In 3.2 the work grows with that size. The update is all you
   need: `maxBytes` and the other limits stay as they were.
+- `PatchBody` limits the work that a patch asks for, not only its size. The
+  operations of a JSON Patch have limits together, far above what a client
+  needs to change a resource ([Limits](README.md#limits)); a patch beyond them
+  is a 422, `UnprocessablePatchException::beyondTheLimits()` with the code
+  `REST_4508`. A merge patch takes time that grows with its size. Every version
+  from 2.1.0 to 2.3.1 is concerned: update if your API takes PATCH.
 
 ### Changed
 
@@ -23,13 +29,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `kariricode/exception` may have to change: 3.0 replaces the last two by six classes, and every one is
   built by a named constructor. See its
   [upgrade guide](https://github.com/KaririCode-PHP/exception/blob/main/UPGRADE.md#upgrading-from-2x-to-30).
-- Adopt KaririCode DevKit 1.15.0 and its first-party cognitive
-  complexity rule (Specification 4.10.1, E-099), retaining the method ceiling
-  of 15 and all remaining locked tools and existing quality controls.
-- Verify both CI installers against their pinned signed tag, source commit,
-  PHAR digest and attestation.
-- The fail-closed test group also covers the preconditions, the request bodies,
-  the limits of the Accept field and forged cursors.
+  The other KaririCode packages of the application have to accept 3.0 too, as `kariricode/http` does from
+  6.3.0 on; `composer update kariricode/rest-api --with-all-dependencies` chooses such versions.
+- For the development of this package only: the fail-closed test group also covers the preconditions, the
+  request bodies, the limits of the Accept field and forged cursors; the cognitive complexity of a method
+  is at most 15 by the rule of DevKit (Specification 4.10.1, E-099); and CI verifies the installers against
+  their signed tag, source commit, PHAR digest and attestation.
 - The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
   record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
   KaririCode DevKit 1.15.0, pinned by version and SHA-256.

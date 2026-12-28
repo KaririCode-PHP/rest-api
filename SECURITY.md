@@ -59,6 +59,7 @@ none returns to the client or to a log. It defends these things:
 | Work without bound from a header: a huge Accept, thousands of entity tags | each field is read by its grammar within a limit: 8 KiB and 64 members for Accept, 8 KiB and 64 tags for If-Match and If-None-Match (SPEC-001 §3, §6) |
 | Content that is larger than it says: a small Content-Length on a large body | the bytes read are counted against `maxBytes`, whatever the header said; a declared length beyond the limit is refused before reading (REST_4502) |
 | Content nested deep enough to exhaust the parser | arrays and objects deeper than `maxDepth`, 64 by default, are refused (REST_4503) |
+| A patch document that asks for far more work than its size shows | a merge patch takes time linear in its members; the operations of a JSON Patch have limits together, on the levels of a location, the bytes copied and the members built again (REST_4508) (SPEC-001 §5.1) |
 | Compressed content that expands without bound | a content coding is refused, with `Accept-Encoding: identity` (REST_4505) |
 | Content of another type parsed as JSON | only the media types the reader is given, and `application/*+json` unless turned off, in UTF-8 (REST_4501) |
 | A lost update: a change made against a version the client no longer holds | If-Match compares strongly against the current tag; with `requireForUnsafe`, every PUT, PATCH and DELETE must carry a precondition (REST_4520, REST_4504) |

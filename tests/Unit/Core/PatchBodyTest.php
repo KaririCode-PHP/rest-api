@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
@@ -277,6 +278,146 @@ final class PatchBodyTest extends TestCase
         $this->expectExceptionObject(UnprocessablePatchException::notAContainer());
 
         (new PatchBody())->apply(self::jsonPatch('[{"op":"replace","path":"","value":"x"}]'), ['a' => 1]);
+    }
+
+    #[Test]
+    public function aMergePatchChangesManyMembers(): void
+    {
+        $names = array_map(static fn(int $number): string => 'm' . $number, range(1, 5_000));
+        $patch = json_encode([...array_fill_keys($names, 1), 'm2' => null, 'kept' => ['x' => null]], JSON_THROW_ON_ERROR);
+
+        $merged = (new PatchBody())->apply(self::merge($patch), ['m1' => 0, 'm2' => 0, 'kept' => ['x' => 1, 'y' => 2], 'z' => 3]);
+
+        self::assertSame(['m1', 'kept', 'z', 'm3'], array_slice(array_keys($merged), 0, 4));
+        self::assertSame([1, ['y' => 2], 3, 1], [$merged['m1'], $merged['kept'], $merged['z'], $merged['m5000']]);
+        self::assertCount(5_001, $merged);
+    }
+
+    // ── The limits of a JSON Patch ───────────────────────────────────────
+
+    /** @param array<array-key, mixed> $target */
+    private static function assertBeyondTheLimits(JsonPatch $patch, array $target, string $operations): void
+    {
+        $original = $target;
+
+        try {
+            $patch->apply($target, json_decode($operations, false, 512, JSON_THROW_ON_ERROR));
+            self::fail('an UnprocessablePatchException was expected');
+        } catch (UnprocessablePatchException $error) {
+            self::assertSame(UnprocessablePatchException::beyondTheLimits()->getMessage(), $error->getMessage());
+            self::assertSame(422, $error->status->code());
+        }
+
+        self::assertSame($original, $target, 'none of the operations applies');
+    }
+
+    private static function operations(string $operation, int $times): string
+    {
+        return '[' . implode(',', array_fill(0, $times, $operation)) . ']';
+    }
+
+    /** @return array<array-key, mixed> arrays in arrays, $levels of them */
+    private static function nested(int $levels): array
+    {
+        return array_reduce(range(2, $levels), static fn(array $inner): array => [$inner], []);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theCopiesOfAPatchTakeAtMostTheLimit(): void
+    {
+        $copy = '{"op":"copy","from":"/a","path":"/b"}';   // "xyz" takes 5 bytes as JSON
+        $patch = new JsonPatch(maxCopied: 10);
+
+        self::assertSame(['a' => 'xyz', 'b' => 'xyz'], $patch->apply(['a' => 'xyz'], json_decode(self::operations($copy, 2))));
+        self::assertBeyondTheLimits($patch, ['a' => 'xyz'], self::operations($copy, 3));
+        self::assertBeyondTheLimits($patch, ['a' => 'xyz'], '[{"op":"copy","from":"","path":"/b"}]');
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function theLimitOfTheCopiesIsMaxBytesAndAtLeastOneMebibyte(): void
+    {
+        $target = ['a' => str_repeat('x', 1_048_574)];   // 1 MiB as JSON
+        $twice = '[{"op":"copy","from":"/a","path":"/b"},{"op":"copy","from":"/a","path":"/c"}]';
+
+        self::assertSame(['a', 'b'], array_keys((new PatchBody(maxBytes: 64))->apply(self::jsonPatch('[{"op":"copy","from":"/a","path":"/b"}]'), $target)));
+        self::assertSame(['a', 'b', 'c'], array_keys((new PatchBody(maxBytes: 2_097_152))->apply(self::jsonPatch($twice), $target)));
+
+        $this->expectExceptionObject(UnprocessablePatchException::beyondTheLimits());
+        (new PatchBody())->apply(self::jsonPatch($twice), $target);
+    }
+
+    /** @return iterable<string, array{string, int}> an operation, and how often a limit of 1 lets it run on a list of 40 */
+    public static function repeated(): iterable
+    {
+        yield 'add' => ['{"op":"add","path":"/a/-","value":0}', 4];
+        yield 'remove' => ['{"op":"remove","path":"/a/0"}', 5];
+        yield 'replace' => ['{"op":"replace","path":"/a/0","value":1}', 4];
+        yield 'move' => ['{"op":"move","from":"/a/0","path":"/a/1"}', 2];
+        yield 'test' => ['{"op":"test","path":"/a/0","value":0}', 1_000];
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('repeated')]
+    public function theWorkOfTheOperationsHasALimit(string $operation, int $times): void
+    {
+        $target = ['a' => array_fill(0, 40, 0)];
+        $patch = new JsonPatch(maxCopied: 1);
+
+        self::assertIsArray($patch->apply($target, json_decode(self::operations($operation, $times))));
+
+        if ($times < 1_000) {
+            self::assertBeyondTheLimits($patch, $target, self::operations($operation, $times + 1));
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aLocationHasAtMost512Tokens(): void
+    {
+        self::assertBeyondTheLimits(new JsonPatch(maxCopied: 1), ['a' => 1], '[{"op":"test","path":"' . str_repeat('/a', 513) . '","value":1}]');
+        self::assertBeyondTheLimits(new JsonPatch(maxCopied: 1), ['a' => 1], '[{"op":"copy","path":"/b","from":"' . str_repeat('/a', 513) . '"}]');
+
+        $this->expectExceptionObject(PatchConflictException::locationMissing(0));
+        (new PatchBody())->apply(self::jsonPatch('[{"op":"test","path":"' . str_repeat('/a', 512) . '","value":1}]'), ['a' => 1]);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[TestWith(['copy'])]
+    #[TestWith(['move'])]
+    public function aValueCopiedOrMovedNestsAtMost512LevelsWithItsLocation(string $op): void
+    {
+        $patch = new JsonPatch(maxCopied: 1_024);
+        $operations = '[{"op":"' . $op . '","from":"/a","path":"/b/c"}]';
+
+        $applied = $patch->apply(['a' => self::nested(510), 'b' => []], json_decode($operations));
+
+        self::assertSame(['c' => self::nested(510)], is_array($applied) ? $applied['b'] : null);
+        self::assertBeyondTheLimits($patch, ['a' => self::nested(511), 'b' => []], $operations);
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    #[TestWith(['add'])]
+    #[TestWith(['replace'])]
+    public function aValueOfThePatchNestsAtMost512LevelsWithItsLocation(string $op): void
+    {
+        $patch = new JsonPatch(maxCopied: 1);
+        $operations = static fn(int $levels): array => [(object) ['op' => $op, 'path' => '/b/c', 'value' => self::nested($levels)]];
+
+        self::assertSame(['b' => ['c' => self::nested(510)]], $patch->apply(['b' => ['c' => 0]], $operations(510)));
+
+        $this->expectExceptionObject(UnprocessablePatchException::beyondTheLimits());
+        $patch->apply(['b' => ['c' => 0]], $operations(511));
+    }
+
+    #[Test]
+    public function aCopyOfTextThatIsNotUtf8IsMeasuredToo(): void
+    {
+        self::assertSame(['a' => "caf\xE9", 'b' => "caf\xE9"], (new PatchBody())->apply(self::jsonPatch('[{"op":"copy","from":"/a","path":"/b"}]'), ['a' => "caf\xE9"]));
     }
 
     // ── Reading ──────────────────────────────────────────────────────────

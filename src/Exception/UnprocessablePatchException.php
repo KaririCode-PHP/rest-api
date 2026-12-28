@@ -8,15 +8,18 @@ use KaririCode\Exception\ValidationException;
 use KaririCode\Http\Enum\StatusCode;
 
 // ── Exception: UnprocessablePatchException ───────────────────────────
-// A patch whose result is no resource (code 4508).
+// A patch the API cannot process (code 4508).
 // ─────────────────────────────────────────────────────────────────────
 
 /**
- * The patch document parses and applies, but its result is not a JSON
- * object or array, so it is no representation of the resource: a merge
- * patch that is a scalar or null, or a JSON Patch that replaces or removes
- * the whole document. The API answers 422 (RFC 5789 §2.2, "Unprocessable
- * request"); the rules of the resource itself stay with the handler.
+ * The patch document parses, but the API cannot process it. Its result is
+ * not a JSON object or array, so it is no representation of the resource: a
+ * merge patch that is a scalar or null, or a JSON Patch that replaces or
+ * removes the whole document. Or the operations of a JSON Patch ask for more
+ * than one request may: a location deeper than 512 levels, copies that take
+ * more than the limit of the content, or too many members to build again.
+ * The API answers 422 (RFC 5789 §2.2, "Unprocessable request"); the rules of
+ * the resource itself stay with the handler.
  *
  * One final class per failure (KaririCode Specification 4.8.1 §8.4,
  * ADR-006): a kariricode/contract Validation failure, code REST_4508
@@ -82,5 +85,10 @@ final class UnprocessablePatchException extends ValidationException implements R
     public static function notAContainer(): self
     {
         return new self('The patched resource is not a JSON object or array.');
+    }
+
+    public static function beyondTheLimits(): self
+    {
+        return new self('The JSON Patch asks for more work than one request may: split it, or send a value instead of copying it.');
     }
 }

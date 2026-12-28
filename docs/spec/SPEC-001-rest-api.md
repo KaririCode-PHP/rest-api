@@ -186,6 +186,14 @@ state. Settings are checked in the constructors (SpecConformanceTest).
   a test that does not hold is 409 (4521), and no operation applies. A
   test compares numbers by value, objects without regard to member order,
   arrays in order (PatchBodyTest).
+- The work of a JSON Patch MUST have limits, checked before each operation
+  runs: 512 tokens in a `path` or `from`; 512 levels for a location with
+  the value that the operation puts there; for all copies together, as
+  many bytes, as JSON, as `maxBytes`, and at least 1 MiB; and for the bytes
+  copied or moved and the members of the containers built again, 100 times
+  that number. A patch beyond one of them is 422 (4508), and no operation
+  applies. A merge patch MUST take time linear in its members
+  (PatchBodyTest).
 - A result that is not a JSON object or array MUST be 422 (4508). The
   formats and limits MUST be a list of `PatchFormat`, at least one, each
   once, and limits as `JsonBody`'s (4570) (PatchBodyTest).
@@ -321,8 +329,16 @@ NamedConstructorsTest, CodeBlockRegistryTest).
 - **PHP arrays for JSON.** A patched resource is held as associative
   arrays: an object whose member names are 0 to n-1 in order reads as an
   array, and the empty array as an object (ADR-010).
+- **Any precondition is one.** `requireForUnsafe` asks for a precondition, not
+  for If-Match: If-Match `*`, an If-None-Match whose tags do not match, or an
+  If-Unmodified-Since when the handler gives no date, lets the change proceed
+  (ADR-003).
+- **Bytes, not memory.** `maxBytes` limits the bytes of the content; the
+  decoded value can need up to about 90 times as much memory in `JsonBody`
+  and `JsonApiBody`, and 180 times in `PatchBody`.
 - **No compressed content.** A request with a content coding is refused.
-- **No weak ETags written.** `Responder` writes strong tags only.
+- **No weak ETags written, and no tag of the handler.** `Responder` writes
+  strong tags only, each the hash of the content it renders.
 - **Offset pages.** `RequestPageLinks` writes the page links of
   kariricode/hateoas, by number and size.
 - **No range of cursors.** `page[after]` and `page[before]` together are

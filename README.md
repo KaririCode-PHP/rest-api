@@ -146,11 +146,12 @@ description of the API.
 
 ## Requirements
 
-PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17),
+PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17;
+Composer installs 6.3.0 or later, the first that accepts Exception 3),
 `kariricode/hateoas` ^3.2 (the representations, their forms and the
-JSON:API reader), `kariricode/exception`
-^3.0 (the family bases and the REST block of codes, which 2.1.10
-registers) and `kariricode/contract` ^2.16 (the service provider)
+JSON:API reader), `kariricode/exception` ^3.0 (the family bases and the
+registry of the REST block of codes) and `kariricode/contract` ^2.16 (the
+service provider)
 ([ADR-004](docs/adr/ADR-004-dependencies-and-the-formats.md)).
 
 ## Installation
@@ -265,7 +266,7 @@ try {
     $responder->ok(new ServerRequest('GET', '/orders/7', ['Accept' => 'text/html']), $order);
 } catch (RequestRejectedException $e) {
     echo $e->status->code(), ' ', $e->getMessage(), "\n";
-    // 406 [REST_4500] The resource is available as application/hal+json, application/json; the Accept header allows none of them.
+    // 406 [REST_4500] The resource is available as "application/hal+json", "application/json"; the Accept header allows none of them.
 }
 ```
 
@@ -438,10 +439,11 @@ any operation runs, then applied in order; when one fails, none applies.
 The mistakes have the statuses of RFC 5789 §2.2: another format is 415 with
 `Accept-Patch`; a malformed patch is 400 (4507); a location that does not
 exist or a test that does not hold is 409 (4521); a result that is not an
-object or array is 422 (4508). The handler checks the rules of the resource
-on the result before it stores it. `$patch->mediaTypes` is the list for
-Accept-Patch, which kariricode/http's `RouterRequestHandler` writes on the
-204 of OPTIONS when it is given the list.
+object or array, and a JSON Patch that asks for more work than one request
+may ([Limits](#limits)), is 422 (4508). The handler checks the rules of the
+resource on the result before it stores it. `$patch->mediaTypes` is the list
+for Accept-Patch, which kariricode/http's `RouterRequestHandler` writes on
+the 204 of OPTIONS when it is given the list.
 
 ## Conditional requests
 
@@ -516,7 +518,7 @@ $response = (new RestProblemMiddleware())->process(new ServerRequest('POST', '/o
 echo $response->getStatusCode(), ' ', $response->getHeaderLine('Content-Type'), "\n";
 // 415 application/problem+json
 echo $response->getBody(), "\n";
-// {"type":"about:blank","title":"Unsupported Media Type","status":415,"detail":"The request content must be application/json, in UTF-8.","code":"REST_4501"}
+// {"type":"about:blank","title":"Unsupported Media Type","status":415,"detail":"The request content must be \"application/json\", in UTF-8.","code":"REST_4501"}
 ```
 
 `detail` and `code` are what kariricode/exception's `Failure` gives the
@@ -720,8 +722,9 @@ through a flow that answers 422 with one entry per invalid field.
   If-None-Match with any tag that does not match, If-Match: `*`, or a valid
   If-Unmodified-Since when you pass no modification date, lets the change
   proceed. A POST is never asked for one.
-- `Responder` writes the hash of the content it renders as the ETag, so each
-  format has its own, and it takes no tag of yours for a 200 or a 201. Compare
+- `Responder` writes the hash of the content it renders as the ETag. Two formats
+  share a tag only when their content is the same, as that of HAL and JSON is;
+  JSON:API has its own. It takes no tag of yours for a 200 or a 201. Compare
   If-Match with the tag of the same representation, or set the `ETag` of the
   response yourself when your tags are version numbers.
 - `Responder::ok()` renders the representation to hash it, so a 304 costs
@@ -737,6 +740,16 @@ through a flow that answers 422 with one entry per invalid field.
 - A patched resource is held as PHP arrays: an object whose member names
   are 0 to n-1 in order reads as an array, and the empty array as an
   object.
+- The operations of one JSON Patch may copy as many bytes, as JSON, as
+  `maxBytes` allows the patch, and at least 1 MiB. A location, with the value
+  that an operation puts there, has at most 512 levels. What the
+  operations move and build again is limited too, at 100 times the copies. A
+  patch beyond that is 422 (4508): the client splits it, or sends the value.
+- `maxBytes` counts the bytes of the content, not the memory that PHP needs for
+  the decoded value: up to about 90 times as much in `JsonBody` and
+  `JsonApiBody`, and 180 times in `PatchBody` (PHP 8.4). With a `memory_limit`
+  of 128 MB, set a lower `maxBytes`, such as 512 KiB, where a client may send
+  JSON.
 - Compressed request content is refused; a client sends it plain.
 - `Responder` writes strong ETags only.
 - Page links are offset pages, by number and size; cursor pages read
@@ -814,7 +827,7 @@ keeps the name of the 1.x class, so a `catch` of it keeps working
 | REST_4505 | `UnsupportedContentCoding` | `UnsupportedContentCodingException` | `RequestRejectedException` | Protocol | 415, with `Accept-Encoding` | `encoded()` |
 | REST_4506 | `MalformedPrecondition` | `MalformedPreconditionException` | `RequestRejectedException` | Protocol | 400 | `notEntityTags()` |
 | REST_4507 | `MalformedPatch` | `MalformedPatchException` | `RequestRejectedException` | Protocol | 400 | `notOperations()`, `operationOutOfGrammar()`, `notAPointer()`, `moveIntoItsChildren()` |
-| REST_4508 | `UnprocessablePatch` | `UnprocessablePatchException` | `RequestRejectedException` | Validation | 422 | `notAContainer()` |
+| REST_4508 | `UnprocessablePatch` | `UnprocessablePatchException` | `RequestRejectedException` | Validation | 422 | `notAContainer()`, `beyondTheLimits()` |
 | REST_4509 | `InvalidCursor` | `InvalidCursorException` | `RequestRejectedException` | Protocol | 400 | `notIssued()`, `ofAnotherScope()`, `expired()`, `rangeNotSupported()` |
 | REST_4520 | `PreconditionFailed` | `PreconditionFailedException` | — | Conflict | 412 | `failed()` |
 | REST_4521 | `PatchConflict` | `PatchConflictException` | — | Conflict | 409 | `locationMissing()`, `testFailed()` |
