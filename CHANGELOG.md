@@ -14,6 +14,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Verify both CI installers against their pinned signed tag, source commit,
   PHAR digest and attestation.
 
+## [2.3.1] — 2026-12-20
+
+### Documentation
+
+- Route private vulnerability reports to security@kariricode.org and clarify the
+  support boundaries in `SECURITY.md`. No runtime changes.
+
 ## [2.3.0] — 2026-12-19
 
 ### Added
