@@ -25,12 +25,15 @@ use Psr\Http\Message\ServerRequestInterface;
  * resource without a current representation. Dates compare to the
  * second, an HTTP date's resolution; a date that does not parse is
  * ignored. With `requireForUnsafe`, a PUT, PATCH or DELETE that carries no
- * If-Match, If-None-Match or valid If-Unmodified-Since needs one (428), so
- * no client overwrites a change it has not seen. `assert()` is the guard a
+ * If-Match, If-None-Match or valid If-Unmodified-Since needs one (428). Only
+ * an If-Match with the tag the client read keeps it from overwriting a newer
+ * version: an If-None-Match with another tag proceeds. `assert()` is the guard a
  * handler calls before it changes the resource. A method compares as
  * sent, since methods are case-sensitive (RFC 9110 §9.1).
  *
- * Preconditions: none.
+ * Preconditions: pass the tag and the date of the current version of the
+ * resource. The check is not a lock: when two changes may run at once, the
+ * write itself compares the version.
  *
  * Thread-safety: immutable.
  *

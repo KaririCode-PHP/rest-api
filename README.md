@@ -746,8 +746,12 @@ through a flow that answers 422 with one entry per invalid field.
 - `DeprecationMiddleware` marks the responses a handler returns, not a failure
   thrown past it.
 
-[SPEC-001 §9](docs/spec/SPEC-001-rest-api.md#9-known-limits) lists them
-with their reasons.
+The reasons are in [SPEC-001 §9](docs/spec/SPEC-001-rest-api.md#9-known-limits)
+and in the decision records:
+[ADR-003](docs/adr/ADR-003-preconditions-and-content-are-read-strictly.md) for
+preconditions and entity tags,
+[ADR-011](docs/adr/ADR-011-deprecation-and-the-api-catalog.md) for deprecation,
+[ADR-013](docs/adr/ADR-013-page-cursors.md) for cursors.
 
 ## Architecture
 

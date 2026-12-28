@@ -21,7 +21,9 @@ namespace KaririCode\RestApi\Exception;
  * (REST_4506), NotAcceptableException (REST_4500),
  * PreconditionRequiredException (REST_4504),
  * UnsupportedContentCodingException (REST_4505),
- * UnsupportedMediaTypeException (REST_4501). Since 2.0.0 it is an
+ * UnsupportedMediaTypeException (REST_4501), MalformedPatchException
+ * (REST_4507), UnprocessablePatchException (REST_4508),
+ * InvalidCursorException (REST_4509). Since 2.0.0 it is an
  * interface: each failure is its own final class (ADR-006), and a catch of
  * this name keeps working.
  *

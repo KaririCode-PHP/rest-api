@@ -21,8 +21,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 /**
  * Catches what the package throws for a request the client must fix and
- * answers it as RFC 9457 problem details with its exact status (406, 412,
- * 413, 415, 428 or 400) and the header fields it needs, such as the
+ * answers it as RFC 9457 problem details with its exact status (400, 406,
+ * 409, 412, 413, 415, 422 or 428) and the header fields it needs, such as the
  * Accept of a 415: the shape kariricode/http's `ProblemDetailsMiddleware`
  * writes (`type`, `title`, `status`, and the `detail` and `code` that
  * kariricode/exception's `Failure` gives), where that one would answer by
