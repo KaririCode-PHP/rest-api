@@ -926,7 +926,7 @@ documentation, its links and their anchors.
 
 ## Documentation
 
-- [SPEC-001: kariricode/rest-api 2.3.0](docs/spec/SPEC-001-rest-api.md)
+- [SPEC-001: kariricode/rest-api 2.x](docs/spec/SPEC-001-rest-api.md)
 - [Architecture decision records](docs/adr) (15)
 - [QD-V480-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V480-COMPLIANCE.md)
 - [QD-V460-COMPLIANCE: kariricode/rest-api](docs/quality/QD-V460-COMPLIANCE.md)

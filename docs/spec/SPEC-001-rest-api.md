@@ -1,4 +1,4 @@
-# SPEC-001 — kariricode/rest-api 2.3.0
+# SPEC-001 — kariricode/rest-api 2.x
 
 **Status:** Accepted
 **Date:** 2026-12-19 (first written 2026-12-17; 2.1.0 adds §5.1 and the
