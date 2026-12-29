@@ -114,12 +114,14 @@ Level 2 rows document partial support only. The package declares level 1.
 
 ## Supply chain
 
-- Runtime dependencies: `kariricode/http`, `kariricode/hateoas`,
-  `kariricode/exception` and `kariricode/contract`, and what they bring
-  (the PSR-7, PSR-15 and PSR-17 interfaces); and `ext-json`.
-- `composer.lock` is committed. `composer security` validates the manifest,
-  audits the runtime lock and the toolchain lock (`.kcode/composer.lock`)
-  for advisories, runs the fail-closed tests (hostile input that must end in
+- Runtime dependencies: `kariricode/http` (status codes, and the factory of
+  the responses), `kariricode/hateoas` (links, pages, and the HAL and JSON:API
+  documents), `kariricode/exception` (the bases of the exceptions) and
+  `kariricode/contract` (the interfaces of the service provider), with what
+  they bring (the PSR-7, PSR-15 and PSR-17 interfaces); and `ext-json`.
+- `composer.lock` and `devkit.lock` are committed. `composer security`
+  validates the manifest, audits the runtime lock and the toolchain lock
+  (`.kcode/composer.lock`) for advisories, runs the fail-closed tests (hostile input that must end in
   a refusal; alone: `kcode test --group=fail-closed`) and requires all six
   [Devkit providers](CONTRIBUTING.md#security-and-assurance). A missing
   report blocks the gate. The CI workflow defines the review boundary for
