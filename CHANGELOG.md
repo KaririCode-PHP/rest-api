@@ -6,6 +6,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- The README, under *Compatibility*, and ADR-010 name the limits of a JSON Patch,
+  new in 2.4.0, as the one exception to the compatibility promise.
+
 ## [2.4.0] — 2026-12-28
 
 ### Security

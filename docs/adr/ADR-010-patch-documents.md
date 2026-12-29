@@ -100,3 +100,19 @@ wrote the merge or the operations itself.
   §4, §5, Appendix A; RFC 6901 §3, §4; RFC 9110 §15.5.10, §15.5.16,
   §15.5.21.
 - ADR-003; ADR-005; ADR-006.
+
+## Amendment — 2.4.0 (2026-12-28)
+
+`maxBytes` and `maxDepth` limit the text of a patch, not the work that it asks
+for. Since 2.4.0 the operations of one JSON Patch have limits together, which
+the README lists under *Limits*, and a patch beyond them is 422 (4508,
+`UnprocessablePatchException::beyondTheLimits()`). What an operation writes is
+measured as JSON, so a value that JSON cannot hold, such as a NAN of the
+resource, gives the same answer.
+
+2.3.1 applied such a patch, so this narrows what `apply()` accepts. KaririCode
+Specification 4.11.0 §32.3 does not allow that within a major version, and makes
+no exception for security. It is therefore an exception of this package, and the
+README names it under *Compatibility*. It does not wait for 3.0, because until
+then one request could take the memory or the time of a process. A patch that
+changes a few members of a resource stays far below the limits.

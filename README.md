@@ -874,7 +874,12 @@ rename a type, a public method, a public property, a constant or an enum
 case, and does not change a signature in a way that breaks a caller
 (KaririCode Specification 4.11.0 §32.3). The promise also covers the codes of
 `RestCode`, the statuses and header fields of each exception, and the
-choices of the negotiation. Message texts are not part of it;
+choices of the negotiation. There is one exception, for security: since 2.4.0
+`PatchBody` answers 422 (4508) to a JSON Patch that asks for more work than the
+[Limits](#limits) allow, which 2.3.1 applied. The same answer goes to one that
+would write a value that JSON cannot hold, such as a NAN of the resource
+([ADR-010](docs/adr/ADR-010-patch-documents.md)). Message texts are not part of
+the promise;
 `Core\AcceptHeader`, `Core\HttpDate`, `Core\Content`, `Core\JsonPatch`,
 `ValueObject\MediaRange` and `ValueObject\EntityTags` are `@internal`.
 
