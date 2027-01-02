@@ -146,8 +146,8 @@ description of the API.
 
 ## Requirements
 
-PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 (PSR-7, PSR-15, PSR-17;
-Composer installs 6.3.0 or later, the first that accepts Exception 3),
+PHP ^8.4 with ext-json; `kariricode/http` ^6.0.1 or ^7.0 (PSR-7, PSR-15,
+PSR-17; Composer installs 6.3.0 or later, the first that accepts Exception 3),
 `kariricode/hateoas` ^3.2 (the representations, their forms and the
 JSON:API reader), `kariricode/exception` ^3.0 (the family bases and the
 registry of the REST block of codes) and `kariricode/contract` ^2.16 (the
