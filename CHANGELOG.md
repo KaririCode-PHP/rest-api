@@ -6,6 +6,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `kariricode/http` 7.0 is accepted beside 6.x. This package uses its factories, messages and
+  `StatusCode`, which 7.0 keeps, so no call and no answer changes.
+
 ### Documentation
 
 - The README, under *Compatibility*, and ADR-010 name the limits of a JSON Patch,

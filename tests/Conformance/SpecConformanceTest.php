@@ -545,7 +545,7 @@ final class SpecConformanceTest extends TestCase
         $composer = self::composer();
 
         self::assertSame(
-            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^3.0', 'kariricode/hateoas' => '^3.2', 'kariricode/http' => '^6.0.1'],
+            ['php' => '^8.4', 'ext-json' => '*', 'kariricode/contract' => '^2.16', 'kariricode/exception' => '^3.0', 'kariricode/hateoas' => '^3.2', 'kariricode/http' => '^6.0.1 || ^7.0'],
             self::at($composer, 'require'),
             'ADR-004: PSR-7 and PSR-15 through kariricode/http, the representations of kariricode/hateoas, the service provider of kariricode/contract, and the families and the REST block of kariricode/exception 2.1.10 (ADR-005)',
         );
